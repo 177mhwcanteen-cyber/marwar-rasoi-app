@@ -50,6 +50,9 @@ public class TrackService extends Service implements LocationListener {
     private long lastMoveAt = 0, lastAsk = 0;
     private long gpsMs = 15000L;
     private boolean gpsOff = false;
+    private long lastMock = 0;
+    // 📴 28-11 (योजना-13): फ़ोन बंद करते समय दर्ज — सेवा चल रही हो तभी (Android ACTION_SHUTDOWN सिर्फ़ चलते रिसीवर को देता है)
+    private android.content.BroadcastReceiver offRx = null;
 
     static synchronized void appendUp(Context c, String line) {
         try {
@@ -125,6 +128,10 @@ public class TrackService extends Service implements LocationListener {
             upH = new android.os.Handler(upTh.getLooper());
             upH.postDelayed(upLoop, 20000);
         }
+        if (offRx == null) {
+            offRx = new android.content.BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { append(c, System.currentTimeMillis() + ",PWROFF"); } };
+            try { registerReceiver(offRx, new android.content.IntentFilter(Intent.ACTION_SHUTDOWN)); } catch (Exception ignore) { }
+        }
         if (!running) {
             lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
             try {
@@ -146,6 +153,10 @@ public class TrackService extends Service implements LocationListener {
     @Override
     public void onLocationChanged(Location l) {
         long now = System.currentTimeMillis();
+        // 🎭 28-11 (योजना-13): नकली-GPS ऐप (Fake GPS) से आई जगह दर्ज नहीं — सिर्फ़ "MOCK" (हर 10 मिनट में एक बार)
+        boolean mock = false;
+        try { mock = Build.VERSION.SDK_INT >= 31 ? l.isMock() : l.isFromMockProvider(); } catch (Exception ignore) { }
+        if (mock) { if (now - lastMock > 600000L) { lastMock = now; append(this, now + ",MOCK"); } return; }
         boolean gps = LocationManager.GPS_PROVIDER.equals(l.getProvider());
         boolean sharp = gps || (l.hasAccuracy() && l.getAccuracy() <= 60f);
         // नेटवर्क/वाई-फ़ाई वाली जगह सिर्फ़ तब, जब 3 मिनट से पक्की (GPS/±60 मी) न मिली हो — और ±2.5 किमी से खराब हो तो बिल्कुल नहीं
@@ -276,6 +287,7 @@ public class TrackService extends Service implements LocationListener {
     public void onDestroy() {
         try { if (upH != null) upH.removeCallbacksAndMessages(null); if (upTh != null) upTh.quitSafely(); } catch (Exception ignore) { }
         running = false;
+        try { if (offRx != null) unregisterReceiver(offRx); } catch (Exception ignore) { }
         try { if (lm != null) lm.removeUpdates(this); } catch (Exception ignore) { }
         append(this, System.currentTimeMillis() + ",STOP");
         super.onDestroy();

@@ -49,10 +49,14 @@ const AUTH = {
   },
   out() { this.u = null; try { localStorage.removeItem("mr_auth") } catch (e) { } }
 };
+/* 📍 हर लिखाई के बाद जगह की मुहर (geo.js) — एंट्री कभी नहीं रुकती */
+const GXN = (col, id) => { try { typeof GX !== "undefined" && GX.note(col, id) } catch (e) { } };
 async function fs(method, path, body) {
   const t = await AUTH.tok(), r = await fetch(FSB + path, { method, headers: Object.assign({ "Content-Type": "application/json" }, t ? { Authorization: "Bearer " + t } : {}), body: body ? JSON.stringify(body) : undefined });
   if (r.status === 404) return null; const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(((j[0] || j).error || {}).message || "HTTP " + r.status); e.code = r.status; throw e } return j
+  if (!r.ok) { const e = new Error(((j[0] || j).error || {}).message || "HTTP " + r.status); e.code = r.status; throw e }
+  if (method !== "GET" && path[0] === "/") { const m = path.slice(1).split(/[/?]/); GXN(m[0], m[1] && !m[1].includes("=") ? m[1] : (path.match(/documentId=([^&]+)/) || [])[1]) }
+  return j
 }
 const fsGet = async (col, id) => { const d = await fs("GET", `/${col}/${id}`); return d ? docOf(d) : null };
 const fsSet = (col, id, o) => fs("PATCH", `/${col}/${id}`, { fields: encF(o) });
@@ -88,8 +92,8 @@ const DB = FS_ON ? (() => {
   addEventListener("storage", e => { if (e.key === K) fire() });
   return {
     mode: "local", err: "", all, on(f) { subs.push(f); f(all()) }, start() { }, poll() { },
-    async add(o) { const a = all(); o.id = newId(); o.ts = now(); o.status = o.status || "new"; o.log = [{ s: o.status, ts: o.ts, by: o.by || "" }]; a.push(o); save(a); return o },
-    async upd(id, p, by) { const a = all(), o = a.find(x => x.id === id); if (!o) return null; Object.assign(o, p); if (p.status) (o.log = o.log || []).push({ s: p.status, ts: now(), by: by || "" }); save(a); return o }
+    async add(o) { const a = all(); o.id = newId(); o.ts = now(); o.status = o.status || "new"; o.log = [{ s: o.status, ts: o.ts, by: o.by || "" }]; a.push(o); save(a); GXN("orders", o.id); return o },
+    async upd(id, p, by) { const a = all(), o = a.find(x => x.id === id); if (!o) return null; Object.assign(o, p); if (p.status) (o.log = o.log || []).push({ s: p.status, ts: now(), by: by || "" }); save(a); GXN("orders", id); return o }
   };
 })();
 /* सामान्य संग्रह (stock, sitems, assets, checks, conf): डेमो में इसी फोन में, असली मोड में Firestore। list() · add(o) · set(id, खाने) */
@@ -99,8 +103,8 @@ const COL = name => FS_ON ? {
   async set(id, o) { await fs("PATCH", `/${name}/${id}?` + Object.keys(o).map(k => "updateMask.fieldPaths=" + k).join("&"), { fields: encF(o) }); return o }
 } : {
   async list() { return LS.get("mr_c_" + name, []) },
-  async add(o) { const a = LS.get("mr_c_" + name, []); o.id = newId(); o.ts = o.ts || now(); a.push(o); LS.set("mr_c_" + name, a); return o },
-  async set(id, o) { const a = LS.get("mr_c_" + name, []); let x = a.find(v => v.id === id); if (!x) { x = { id }; a.push(x) } Object.assign(x, o); LS.set("mr_c_" + name, a); return x }
+  async add(o) { const a = LS.get("mr_c_" + name, []); o.id = newId(); o.ts = o.ts || now(); a.push(o); LS.set("mr_c_" + name, a); GXN(name, o.id); return o },
+  async set(id, o) { const a = LS.get("mr_c_" + name, []); let x = a.find(v => v.id === id); if (!x) { x = { id }; a.push(x) } Object.assign(x, o); LS.set("mr_c_" + name, a); GXN(name, id); return x }
 };
 const dkey = (t = now()) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") };
 const qf = n => (Math.round(n * 1000) / 1000).toLocaleString("en-IN");

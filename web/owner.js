@@ -13,15 +13,19 @@ const modeTxt = u => { if (!u || u.mode == null || now() - (u.ts || 0) > 15 * 60
 const modeIc = u => !u || u.mode == null || now() - (u.ts || 0) > 15 * 60000 ? "" : u.mode == 2 ? "🚗 " : u.mode == 1 ? "🚶 " : "";
 const accTxt = a => !a ? "" : a <= GEO.GOOD ? "±" + a + " मी" : "~" + (a >= 1000 ? (a / 1000).toFixed(1) + " किमी" : a + " मी") + " अंदाज़ा";
 const durHi = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + " घं " + (m % 60 ? m % 60 + " मि" : "") : m + " मि" };
-function trkParse(docs, uid) { const P = [], Ev = [];
+/* 📍 28-11 योजना-13: एंट्री की मुहर "ts,E,संग्रह,id,lat,lng,acc,देर,जगह" + घटनाएँ NOLOC/MOCK/PWROFF/PWRON (geo.js, TrackService) */
+const GXK = { orders: "ऑर्डर", tkr: "काम का जवाब", tmsg: "संदेश", tvr: "विज़िट", tvisit: "विज़िट", stock: "स्टोर", galla: "गल्ला", tkh: "देख लिया", checks: "चेकलिस्ट", udhar: "उधारी", att: "हाज़िरी", assets: "प्रॉपर्टी", sitems: "नया सामान", talk: "वॉकी", cust: "ग्राहक", cnote: "ग्राहक" };
+const EVT = { OFF: "📵 GPS बंद किया", NOPERM: "🚫 लोकेशन की इजाज़त हटाई", STOP: "⏹ ऐप/सेवा बंद", NOLOC: "📵 लोकेशन बंद में एंट्री की", MOCK: "🎭 नकली-GPS ऐप चालू मिला", PWROFF: "📴 फ़ोन बंद किया", PWRON: "🔌 फ़ोन चालू हुआ" };
+function trkParse(docs, uid) { const P = [], Ev = [], En = [];
   docs.filter(d => d.uid === uid).forEach(d => (d.pts || []).forEach(s => { const a = String(s).split(","), ts = +a[0]; if (!ts) return;
-    if (a.length >= 3) { const p = { ts, lat: +a[1], lng: +a[2], acc: +a[3] || 0 }; if (isFinite(p.lat) && isFinite(p.lng) && p.lat && p.acc <= 2500) P.push(p) } else Ev.push({ ts, ev: a[1] }) }));
-  P.sort((a, b) => a.ts - b.ts); Ev.sort((a, b) => a.ts - b.ts);
+    if (a[1] === "E") { En.push({ ts, c: a[2], id: a[3], lat: a[4] === "" ? null : +a[4], lng: +a[5], acc: +a[6] || 0, late: +a[7] || 0, pl: a.slice(8).join(" ") }); return }
+    if (a.length >= 3 && isFinite(+a[1]) && a[1] !== "") { const p = { ts, lat: +a[1], lng: +a[2], acc: +a[3] || 0 }; if (isFinite(p.lat) && isFinite(p.lng) && p.lat && p.acc <= 2500) P.push(p) } else Ev.push({ ts, ev: a[1], x: a.slice(2) }) }));
+  P.sort((a, b) => a.ts - b.ts); Ev.sort((a, b) => a.ts - b.ts); En.sort((a, b) => a.ts - b.ts);
   const goodTs = P.filter(p => p.acc && p.acc <= GEO.GOOD).map(p => p.ts), nearGood = ts => goodTs.some(g => Math.abs(g - ts) <= 5 * 60000);
   let Q = P.filter((p, i, a) => (!i || p.ts !== a[i - 1].ts) && (p.acc <= GEO.GOOD || !nearGood(p.ts)));
   Q = Q.filter((p, i, a) => { if (!i || i === a.length - 1) return true; const x = a[i - 1], y = a[i + 1]; return !(gdist(x, p) > 300 && gdist(p, y) > 300 && gdist(x, y) < 150 && y.ts - x.ts <= 4 * 60000) });
-  return { P: Q, Ev } }
-function trkDay(docs, uid) { const { P, Ev } = trkParse(docs, uid), stops = []; let c = null, km = 0;
+  return { P: Q, Ev, En } }
+function trkDay(docs, uid) { const { P, Ev, En } = trkParse(docs, uid), stops = []; let c = null, km = 0;
   const close = () => { if (c && c.end - c.start >= 4 * 60000) stops.push(c) };
   for (const p of P) { const w = 1 / Math.max(5, Math.min(p.acc || GEO.GOOD, 400)) ** 2, rr = Math.max(100, Math.min(p.acc || 0, 400));
     if (c && gdist(c, p) <= rr && p.ts - c.end <= 25 * 60000) { const W = c.w + w; c.lat = (c.lat * c.w + p.lat * w) / W; c.lng = (c.lng * c.w + p.lng * w) / W; c.w = W; c.n++; c.end = p.ts; c.acc = Math.min(c.acc, p.acc || 999) }
@@ -29,7 +33,18 @@ function trkDay(docs, uid) { const { P, Ev } = trkParse(docs, uid), stops = []; 
   close(); for (let i = 1; i < P.length; i++) { const d = gdist(P[i - 1], P[i]); if (d > 40 && d < 8000 && P[i].acc <= 300 && P[i - 1].acc <= 300) km += d / 1000 }
   const gaps = []; let off = null; Ev.forEach(e => { if (["OFF", "STOP", "NOPERM"].includes(e.ev)) { if (!off) off = { start: e.ts, why: e.ev } } else if (["ON", "START"].includes(e.ev) && off) { gaps.push(Object.assign(off, { end: e.ts })); off = null } });
   if (off) gaps.push(Object.assign(off, { end: 0 })); for (let i = 1; i < P.length; i++) if (P[i].ts - P[i - 1].ts > 20 * 60000 && gdist(P[i - 1], P[i]) > 300) gaps.push({ start: P[i - 1].ts, end: P[i].ts, why: "NOFIX" });
-  stops.forEach(s => s.place = placeAt(s)); return { P, stops, gaps: gaps.sort((a, b) => a.start - b.start), km: Math.round(km * 10) / 10 } }
+  stops.forEach(s => s.place = placeAt(s)); En.forEach(e => { if (e.lat != null && !e.pl) e.pl = (placeAt(e) || {}).n || "" });
+  return { P, stops, gaps: gaps.sort((a, b) => a.start - b.start), km: Math.round(km * 10) / 10, En, Ev, sc: dutyScore(P, Ev, En) } }
+/* 📊 ड्यूटी का हिसाब (सुबह 6 – रात 11): कितने 10-मिनट के खानों में जगह मिली, कितनी बार बंद, एंट्री बिना जगह */
+function dutyScore(P, Ev, En) { const t0 = P.concat(Ev, En).map(x => x.ts).sort((a, b) => a - b)[0]; if (!t0) return null;
+  const d = new Date(t0); d.setHours(6, 0, 0, 0); const a = +d, b = Math.min(now(), a + 17 * 36e5); if (b <= a) return null;
+  const B = new Set(); P.forEach(p => { if (p.ts >= a && p.ts <= b) B.add(Math.floor((p.ts - a) / 6e5)) });
+  const n = Math.max(1, Math.ceil((b - a) / 6e5)), cov = Math.round(B.size * 100 / n), cnt = k => Ev.filter(e => e.ev === k).length;
+  const late = En.filter(e => e.lat == null || e.late > 5).length;
+  return { cov, off: cnt("OFF") + cnt("NOPERM") + cnt("STOP"), noloc: cnt("NOLOC"), mock: cnt("MOCK"), pwr: cnt("PWROFF"), ent: En.length, late,
+    ok: cov >= 70 && !cnt("MOCK") && late <= 1 && cnt("OFF") + cnt("NOPERM") <= 1 } }
+const scHTML = c => !c ? "" : `<div class="row" style="flex-wrap:wrap;gap:6px;background:${c.ok ? "#ecfdf5" : "#fef2f2"};border-radius:10px;padding:8px"><b style="width:100%">${c.ok ? "✅ ड्यूटी ठीक" : "⚠ ध्यान दें"} · ड्यूटी में जगह मिली ${c.cov}%</b>
+  <small>✍️ एंट्री ${c.ent}${c.late ? ` · <b style="color:#b91c1c">${c.late} बिना/देर से जगह</b>` : ""}</small><small>📵 बंद ${c.off} बार</small>${c.noloc ? `<small style="color:#b91c1c">लोकेशन बंद में एंट्री ${c.noloc}</small>` : ""}${c.mock ? `<small style="color:#b91c1c"><b>🎭 नकली GPS ${c.mock}</b></small>` : ""}${c.pwr ? `<small>📴 फ़ोन बंद ${c.pwr}</small>` : ""}</div>`;
 async function mapSheet() {
   const b = sheet(`<h3>🗺️ टीम कहाँ है</h3><div class="seg" id="mpd" style="margin-bottom:8px">${[0, 1, 2].map(i => { const d = new Date(now() - i * 864e5); return `<button data-md="${i}" class="${i ? "" : "on"}">${i ? i === 1 ? "कल" : "परसों" : "आज"}</button>` }).join("")}</div><div id="mp" class="mapbox"></div><div id="ml" class="empty">⏳…</div>`);
   let live = [], trk = [], map, lay, day = 0, sel = "";
@@ -58,11 +73,13 @@ async function mapSheet() {
     if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(.2), { maxZoom: 17 });
     const P = people(), lv = id => live.find(x => x.id === id);
     $("#ml", b).outerHTML = `<div id="ml">${P.map(([id, nm]) => { const u = lv(id), on = u && now() - (u.seen || u.ts || 0) < 15 * 60000, fa = u ? now() - (u.ts || 0) : 0, d1 = trkDay(trk, id);
-      return `<button class="row ${sel === id ? "sel" : ""}" data-mu="${id}"><span class="dot ${on ? "on" : ""}"></span><span style="flex:1">${E(nm)}<small style="display:block;color:var(--mut);font-weight:600">${day ? "" : u ? `${on ? "🟢 फ़ोन चालू" : "⚪ फ़ोन से हाल नहीं"} · ${agoHi(u.seen || u.ts || 0)} · 📍 ${fa > 15 * 60000 ? `<b style="color:#b91c1c">जगह ${agoHi(u.ts || 0).replace(" पहले", "")} पुरानी</b>` : "जगह " + agoHi(u.ts || 0)}${u.acc ? " · " + accTxt(u.acc) : ""}${u.gps === false ? " · <b style='color:#b91c1c'>GPS बंद</b>" : ""}${modeTxt(u) ? " · <b>" + modeTxt(u) + "</b>" : ""} · ` : ""}${d1.P.length ? `${hm(d1.P[0].ts)}–${hm(d1.P[d1.P.length - 1].ts)} · ${d1.stops.length} ठहराव · ${d1.km} किमी` : "इस दिन रास्ता नहीं"}</small></span><b>${sel === id ? "रास्ता ✓" : "रास्ता ›"}</b></button>` }).join("")}
+      return `<button class="row ${sel === id ? "sel" : ""}" data-mu="${id}"><span class="dot ${on ? "on" : ""}"></span><span style="flex:1">${E(nm)}${d1.sc ? ` <b style="font-size:12px;color:${d1.sc.ok ? "#047857" : "#b91c1c"}">${d1.sc.ok ? "✅" : "⚠"} ${d1.sc.cov}%${d1.sc.mock ? " 🎭" : ""}${d1.sc.late ? " ✍️" + d1.sc.late : ""}</b>` : ""}<small style="display:block;color:var(--mut);font-weight:600">${day ? "" : u ? `${on ? "🟢 फ़ोन चालू" : "⚪ फ़ोन से हाल नहीं"} · ${agoHi(u.seen || u.ts || 0)} · 📍 ${fa > 15 * 60000 ? `<b style="color:#b91c1c">जगह ${agoHi(u.ts || 0).replace(" पहले", "")} पुरानी</b>` : "जगह " + agoHi(u.ts || 0)}${u.acc ? " · " + accTxt(u.acc) : ""}${u.gps === false ? " · <b style='color:#b91c1c'>GPS बंद</b>" : ""}${modeTxt(u) ? " · <b>" + modeTxt(u) + "</b>" : ""} · ` : ""}${d1.P.length ? `${hm(d1.P[0].ts)}–${hm(d1.P[d1.P.length - 1].ts)} · ${d1.stops.length} ठहराव · ${d1.km} किमी` : "इस दिन रास्ता नहीं"}</small></span><b>${sel === id ? "रास्ता ✓" : "रास्ता ›"}</b></button>` }).join("")}
       ${D ? tlHTML(D) : ""}<p class="hint">नाम दबाएँ → उस दिन का रास्ता, कहाँ कितनी देर रुके। ठहराव पर "📍 नाम दें" — अगली बार अपने-आप नाम दिखेगा। धूसर गोल = टावर वाली अंदाज़े की जगह।</p></div>` };
   const tlHTML = D => { const T = D.stops.map((s, i) => ({ t: s.start, h: `<div class="row" style="align-items:flex-start"><b style="background:#1d4ed8;color:#fff;border-radius:50%;min-width:24px;height:24px;display:grid;place-items:center;font-size:12px">${i + 1}</b><span style="flex:1">🕘 ${hm(s.start)}–${hm(s.end)} · ${durHi(s.end - s.start)}<small style="display:block;color:var(--mut)">${s.place ? "📍 " + E(s.place.n) : "बिना नाम की जगह"}${s.acc > GEO.GOOD ? " · " + accTxt(Math.round(s.acc)) : ""}</small></span>${s.place ? "" : `<button class="btn gh sm" data-pn="${i}">📍 नाम दें</button>`}</div>` }))
-      .concat(D.gaps.map(g => ({ t: g.start, h: `<div class="row" style="color:#b91c1c"><span>📵 ${hm(g.start)}${g.end ? "–" + hm(g.end) : " से"} · ${g.why === "OFF" ? "GPS बंद किया" : g.why === "NOFIX" ? "जगह नहीं मिली" : g.why === "NOPERM" ? "लोकेशन की इजाज़त नहीं" : "ऐप बंद"}</span></div>` }))).sort((a, c) => a.t - c.t);
-    return `<div class="h">🛣️ दिन का रास्ता · ${D.km} किमी · ${D.stops.length} ठहराव</div>${T.map(x => x.h).join("") || `<div class="empty">इस दिन कोई ठहराव नहीं</div>`}` };
+      .concat(D.gaps.map(g => ({ t: g.start, h: `<div class="row" style="color:#b91c1c"><span>📵 ${hm(g.start)}${g.end ? "–" + hm(g.end) : " से"} · ${g.why === "OFF" ? "GPS बंद किया" : g.why === "NOFIX" ? "जगह नहीं मिली" : g.why === "NOPERM" ? "लोकेशन की इजाज़त नहीं" : "ऐप बंद"}</span></div>` })))
+      .concat((D.En || []).map(e => ({ t: e.ts, h: `<div class="row" style="font-size:13px"><span>✍️ ${hm(e.ts)} · ${E(GXK[e.c] || e.c)}<small style="display:block;color:${e.lat == null || e.late > 5 ? "#b91c1c" : "var(--mut)"}">${e.lat == null ? "⚠ जगह नहीं मिली" : (e.pl ? "📍 " + E(e.pl) : "📍 बिना नाम की जगह") + (e.late > 5 ? ` · ⚠ लोकेशन ${durHi(e.late * 60000)} बाद चालू हुई` : "") + (e.acc > GEO.GOOD ? " · " + accTxt(e.acc) : "")}</small></span>${e.lat != null ? `<a class="lnk" href="https://maps.google.com/?q=${e.lat},${e.lng}" target="_blank" rel="noopener">↗</a>` : ""}</div>` })))
+      .concat((D.Ev || []).filter(e => ["NOLOC", "MOCK", "PWROFF", "PWRON"].includes(e.ev)).map(e => ({ t: e.ts, h: `<div class="row" style="color:${e.ev === "PWRON" ? "var(--mut)" : "#b91c1c"};font-size:13px"><span>${hm(e.ts)} · ${EVT[e.ev]}</span></div>` }))).sort((a, c) => a.t - c.t);
+    return `<div class="h">🛣️ दिन का रास्ता · ${D.km} किमी · ${D.stops.length} ठहराव</div>${scHTML(D.sc)}${T.map(x => x.h).join("") || `<div class="empty">इस दिन कोई ठहराव नहीं</div>`}` };
   b.addEventListener("click", async e => {
     const md = e.target.closest("[data-md]"); if (md) { day = +md.dataset.md; $$("#mpd button", b).forEach(x => x.classList.toggle("on", x === md)); $("#ml", b).outerHTML = `<div id="ml" class="empty">⏳…</div>`; try { trk = await loadTrk(day) } catch (er) { trk = [] } show(); return }
     const pn = e.target.closest("[data-pn]"); if (pn) { const s = trkDay(trk, sel).stops[+pn.dataset.pn]; const n = prompt("इस जगह का नाम (जैसे: 74 Armd, स्वरूप सा का घर, मार्केट)"); if (!n || !s) return;

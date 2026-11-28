@@ -978,6 +978,9 @@ public class OrderRingService extends Service {
         public void onReceive(Context c, Intent i) {
             try {
                 // 📍 16-11: फ़ोन दोबारा चालू हो तो जगह वाली सेवा भी अपने-आप (साथी को कुछ नहीं करना)
+                // 🔌 28-11 (योजना-13): फ़ोन चालू हुआ — दर्ज (बंद कब हुआ था, TrackService ने PWROFF लिखा)
+                if (c.getSharedPreferences("mr_trk", Context.MODE_PRIVATE).getBoolean("on", false) && Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))
+                    TrackService.append(c, System.currentTimeMillis() + ",PWRON");
                 if (c.getSharedPreferences("mr_trk", Context.MODE_PRIVATE).getBoolean("on", false))
                     try { androidx.core.content.ContextCompat.startForegroundService(c, new Intent(c, TrackService.class)); } catch (Exception ignore) { }
                 if (!prefs(c).getBoolean("on", false)) return;
