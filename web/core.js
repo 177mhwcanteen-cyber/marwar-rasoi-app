@@ -67,10 +67,20 @@ const newId = () => "o" + now().toString(36) + Math.random().toString(36).slice(
 const DB = FS_ON ? (() => {
   let cache = [], subs = [], opt = null, timer = null, busy = false;
   const fire = () => subs.forEach(f => { try { f(cache) } catch (e) { console.error(e) } });
-  const poll = async () => {
+  /* 📉 30-11 (योजना-16, विक्रम जी: "सब फ्री वाले में; ऑर्डर की घंटी कभी न छूटे"): पहले हर 5 से. आज के **सारे** ऑर्डर पढ़ते थे (शाम को 40 ऑर्डर = ~29,000 पढ़ाई/घंटा)।
+     अब: हर 5 से. सिर्फ़ पिछले 6 मिनट में बने ऑर्डर/पुकार (नया आते ही उसी 5 से. में घंटी — पहले जैसा; ग्राहक के फ़ोन की घड़ी पीछे हो तब भी 6 मि की खिड़की पकड़ती है),
+     हर 15 से. सिर्फ़ बदले हुए (`ut` — DB.upd लिखता है), हर 5 मिनट पूरी सूची (कोई भी चूक यहाँ ठीक)। ~8–10 गुना कम पढ़ाई। */
+  const Q = (w, ob) => fsQuery({ from: [{ collectionId: "orders" }], where: w, orderBy: [{ field: { fieldPath: ob } }], limit: 600 });
+  const gte = (f, v) => ({ fieldFilter: { field: { fieldPath: f }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: String(v) } } });
+  let full = 0, utAt = 0, upAt = 0;
+  const merge = L => { const m = new Map(cache.map(o => [o.id, o])); L.forEach(o => { if ((o.ts || 0) >= today0()) m.set(o.id, o) }); cache = [...m.values()].sort((a, b) => (a.ts || 0) - (b.ts || 0)) };
+  const poll = async force => {
     if (!opt || busy) return; busy = true;
     try {
-      if (opt.staff) cache = await fsQuery({ from: [{ collectionId: "orders" }], where: { fieldFilter: { field: { fieldPath: "ts" }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: String(today0()) } } }, orderBy: [{ field: { fieldPath: "ts" } }], limit: 600 });
+      if (opt.staff) { const t = now();
+        if (force === true || t - full > 300000 || new Date(full).getDate() !== new Date(t).getDate()) { cache = await Q(gte("ts", today0()), "ts"); full = t; utAt = t - 10000; upAt = t }
+        else { merge(await Q(gte("ts", Math.max(today0(), t - 6 * 60000)), "ts"));
+          if (t - upAt >= 15000) { const since = utAt; utAt = t - 10000; upAt = t; merge(await Q(gte("ut", since), "ut")) } } }
       else { const ids = opt.ids().slice(-12), got = await Promise.all(ids.map(id => fsGet("orders", id).catch(() => cache.find(o => o.id === id) || null))); cache = got.filter(Boolean) }
       DB.err = ""; fire()
     } catch (e) { DB.err = e.message; fire() } busy = false
@@ -80,7 +90,7 @@ const DB = FS_ON ? (() => {
     start(o) { opt = o; clearInterval(timer); poll(); timer = setInterval(() => { if (!document.hidden) poll() }, o.staff ? 5000 : 7000); document.addEventListener("visibilitychange", () => { if (!document.hidden) poll() }) },
     async add(o) { o.ts = now(); o.status = o.status || "new"; o.log = [{ s: o.status, ts: o.ts, by: o.by || "" }]; const id = newId(), d = Object.assign({}, o); await fs("POST", `/orders?documentId=${id}`, { fields: encF(d) }); o.id = id; cache = cache.concat([o]); fire(); return o },
     async upd(id, p, by) { const o = cache.find(x => x.id === id); if (!o) return null; const old = Object.assign({}, o); Object.assign(o, p); if (p.status) o.log = (o.log || []).concat([{ s: p.status, ts: now(), by: by || "" }]); fire();
-      const f = Object.assign({}, p, p.status ? { log: o.log } : {}); try { await fs("PATCH", `/orders/${id}?` + Object.keys(f).map(k => "updateMask.fieldPaths=" + k).join("&"), { fields: encF(f) }) } catch (e) { Object.assign(o, old); fire(); throw e } return o }
+      const f = Object.assign({}, p, p.status ? { log: o.log } : {}, { ut: now() }); o.ut = f.ut; try { await fs("PATCH", `/orders/${id}?` + Object.keys(f).map(k => "updateMask.fieldPaths=" + k).join("&"), { fields: encF(f) }) } catch (e) { Object.assign(o, old); fire(); throw e } return o }
   };
 })() : (() => {
   const K = "mr_orders"; let subs = [];

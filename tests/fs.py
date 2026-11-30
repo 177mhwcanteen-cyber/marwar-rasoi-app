@@ -155,6 +155,10 @@ async def main():
             ok(any(k.startswith("tkr/") and "फ़ोन नहीं उठा" in (sv(v, "note") or "") for k, v in DOCS.items()), "❌ नहीं: तैयार कारण एक दबाव में")
         ok(await kb.evaluate("(()=>{let n=0;const o=document.hidden;Object.defineProperty(document,'hidden',{value:true,configurable:true});const a=TICK.n;tick();n=TICK.n-a;Object.defineProperty(document,'hidden',{value:o,configurable:true});return n===0})()"), "ऐप पीछे हो तो वेब से आवाज़ नहीं")
         await kb.click('#tabs [data-t="din"]')
+        # 📉 30-11: ऑर्डर-स्क्रीन कम पढ़े — पूरी सूची 2 मि में एक बार, बीच में सिर्फ़ 6 मि की खिड़की (नई) + बदले (ut)
+        r = await mg.evaluate("""(async()=>{const B=[],of=window.fetch;window.fetch=(u,o)=>{if(String(u).includes(':runQuery')&&o&&o.body&&o.body.includes('"orders"'))B.push(JSON.parse(o.body).structuredQuery);return of(u,o)};
+          await DB.poll(true);await DB.poll();window.fetch=of;const v=q=>+q.where.fieldFilter.value.integerValue;return [B.length,B[0].where.fieldFilter.field.fieldPath,v(B[0])===today0(),B[1]&&B[1].where.fieldFilter.field.fieldPath,B[1]&&v(B[1])>today0()||B[1]&&v(B[1])===today0()]})()""")
+        ok(r[0] >= 2 and r[1] == "ts" and r[2] and r[3] == "ts", "📉 ऑर्डर: पहले पूरी, फिर सिर्फ़ ताज़ा खिड़की " + str(r))
         # योजना-16 (30-11): ⏫ APK को "देख लिया" (kSeen) · 💬 स्थिति एक दबाव में · 👏 शाबाशी कार्ड · 📯 डाक-घंटी · 📣/🚨 पर आज की तारीख़ (d)
         await kb.evaluate("""window.__ks=[];window.Capacitor={isNativePlatform:()=>true,Plugins:{BtPrinter:new Proxy({},{get:(t,k)=>k==='kSeen'?(o=>{window.__ks.push(o);return Promise.resolve({ok:true})}):(()=>Promise.resolve({perm:true,gps:true,ok:true,on:true}))})}}""")
         await kb.evaluate("dinSeen()"); ks = await kb.evaluate("window.__ks")
@@ -182,7 +186,7 @@ async def main():
         await mg.wait_for_selector(".oc", timeout=9000); t = await mg.inner_text("#pg"); ok("डिलीवरी" in t and "Capt Sharma" in t and "Q 12/B" in t and "Paneer Butter Masala" in t and "₹190" in t, "मैनेजर को ऑर्डर: " + t[:160])
         ok(await mg.evaluate("BELL.on") is True, "मैनेजर की घंटी"); ok(await ow.evaluate("BELL.on") is False, "डायरेक्टर की घंटी अभी नहीं")
         await mg.screenshot(path=SH + "/rasoi-fs-manager.png")
-        await mg.click('.oc [data-a="acc"]'); await mg.click('#sheet [data-m="35"]'); await mg.wait_for_timeout(400); o = [f for k, f in DOCS.items() if k.startswith("orders/")]; ok(sv(o[0], "status") == "acc" and sv(o[0], "eta") == "35", "स्वीकार Firestore में")
+        await mg.click('.oc [data-a="acc"]'); await mg.click('#sheet [data-m="35"]'); await mg.wait_for_timeout(400); o = [f for k, f in DOCS.items() if k.startswith("orders/")]; ok(sv(o[0], "status") == "acc" and sv(o[0], "eta") == "35" and sv(o[0], "ut"), "स्वीकार Firestore में (+ ut)")
         await cu.wait_for_selector("text=Accepted · ready in ~35 min", timeout=10000); await cu.screenshot(path=SH + "/rasoi-fs-customer.png")
         await mg.click('.oc [data-a="cook"]'); await mg.wait_for_timeout(300); await mg.click('.oc [data-a="out"]'); await cu.wait_for_selector("text=Out for delivery", timeout=10000)
         # बाहर का आदमी ऑर्डर की सूची नहीं पढ़ सकता

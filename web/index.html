@@ -191,7 +191,7 @@ const askName = () => new Promise(res => { const b = sheet(`<h3>👋 आपक�
   $(".scrim", b.parentNode).removeAttribute("data-x"); $(".sx", b).remove(); $("#nmo", b).onclick = () => { const n = $("#nm", b).value.trim(); if (n.length < 2) return $("#nme", b).textContent = "नाम लिखें"; LS.set("mr_name", n); closeSheet(); res(n) } });
 async function native() { const P = NAT(); if (!P || !AUTH.u || !ME) return;
   /* वाइस शेफ: ऑर्डर की घंटी नहीं, पर ⏰ रिमाइंडर हाँ (orders:false) — पुरानी APK orders/role नहीं समझती, तब पहले जैसा बंद */
-  try { await P.ringStart({ rt: AUTH.u.rt, key: FB.apiKey, pid: FB.projectId, every: 15, open: 480, close: 1350, loud: true, wait: ME.role === "owner" ? (CFG.ownerWait || 180) : 0, name: ME.name, ask: true, role: ME.role, em: kmEm(), orders: ringKind() !== "none", rk: ringKind(), tone: LS.get("mr_tone", "t1"), ktone: LS.get("mr_ktone", "tick"), kblink: +LS.get("mr_kblink", 30) }) } catch (e) { }
+  try { await P.ringStart({ rt: AUTH.u.rt, key: FB.apiKey, pid: FB.projectId, every: 15, open: -1, close: -1, loud: true, wait: ME.role === "owner" ? (CFG.ownerWait || 180) : 0, name: ME.name, ask: true, role: ME.role, em: kmEm(), orders: ringKind() !== "none", rk: ringKind(), tone: LS.get("mr_tone", "t1"), ktone: LS.get("mr_ktone", "tick"), kblink: +LS.get("mr_kblink", 30) }) } catch (e) { }
   try { if (ME.role !== "owner") await P.trackStart({ name: ME.name }) } catch (e) { }
   setTimeout(() => phoneSetup(true).catch(() => 0), 2500); /* 📲 कुछ इजाज़त बंद हो तो दिन में एक बार तैयारी-शीट */ }
 function logout() { const P = NAT(); try { P && P.ringStop(); P && P.authClear() } catch (e) { } AUTH.out(); ME = null; LS.set("mr_me", null); closeSheet(); boot() }
@@ -222,7 +222,7 @@ async function boot() {
   } catch (e) { if (!AUTH.u) return fsLogin("लॉगिन पुराना हो गया — दोबारा पिन डालें"); if (!ME) { $("#pg").innerHTML = `<div class="empty">⚠ खाता खुल नहीं पाया<br><b style="color:#b91c1c">${E(AERR(e.message))}</b><br><br><button class="btn" onclick="boot()">🔄 फिर कोशिश</button> <button class="btn gh" onclick="logout()">दोबारा लॉगिन</button></div>`; return } }
   if (ME.role === "saathi") { native(); return saathiHome() } /* 📋 रसोई से बाहर के साथी: सिर्फ़ "हमारी टीम के काम" */
   if (!ROLES[ME.role]) { $("#me").textContent = "👤 " + ME.name; $("#pg").innerHTML = `<div class="empty">⏳ <b>${E(ME.name)}</b>, आपका खाता बन गया है।<br>${ME.role === "off" ? "यह खाता बंद है" : "डायरेक्टर की मंज़ूरी बाकी है"} — विक्रम जी से कहें कि ऐप के ☰ और → 👥 टीम में आपको मैनेजर/वेटर बनाएँ।<br><br><button class="btn" onclick="boot()">🔄 फिर देखें</button> <button class="btn gh" onclick="logout()">लॉगआउट</button></div>`; return }
-  DB.start({ staff: true }); native(); draw(); autoPacks(); kaamLoad(true).then(() => !$("#sheet.open") && draw()).catch(() => { }); setInterval(() => kBellSkip().then(s => s || kaamLoad(true)).catch(() => { }), 180000); if (ME.role === "owner" || ME.role === "manager") custLoad().then(draw).catch(() => { });
+  DB.start({ staff: true }); native(); draw(); autoPacks(); kaamLoad(true).then(() => !$("#sheet.open") && draw()).catch(() => { }); setInterval(() => { if (ME && ME.role === "owner" && now() - KM.ts < 900000) return; kBellSkip().then(s => s || kaamLoad(true)).catch(() => { }) }, 180000) /* 📉 डायरेक्टर के पास सबके काम (400 तक) — 15 मि में एक बार; शीट खोलते ही ताज़ा */; if (ME.role === "owner" || ME.role === "manager") custLoad().then(draw).catch(() => { });
 }
 function draw() {
   if (!ME) return DB.mode === "local" ? login() : boot();
