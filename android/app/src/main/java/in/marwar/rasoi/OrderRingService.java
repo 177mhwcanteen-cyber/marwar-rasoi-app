@@ -1,5 +1,6 @@
 package in.marwar.rasoi;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -53,6 +54,9 @@ public class OrderRingService extends Service {
     static final String A_RDONE = "in.marwar.rasoi.REM_DONE";
     static final String A_RSNZ = "in.marwar.rasoi.REM_SNOOZE";
     static final String A_MACK = "in.marwar.rasoi.MSG_ACK"; // 🚨 योजना-9: सायरन वाला संदेश "देख लिया"
+    static final String A_KACK = "in.marwar.rasoi.KAAM_ACK"; // ⏫ योजना-16: न देखे काम — "👁 देख लिया"
+    static final String A_DOG = "in.marwar.rasoi.WATCHDOG";  // 🐕 योजना-16: पहरेदार — सेवा मर गई हो तो फिर चालू
+    static final int NID_KESC = 4640, NID_OWNK = 4641;
     static final String CH_REM = "mr_remind_v1";
     static final int NID_REM = 4620;
 
@@ -180,6 +184,9 @@ public class OrderRingService extends Service {
         } else if (A_MACK.equals(a)) {
             final String mid = intent.getStringExtra("mid"); final boolean wr = intent.getBooleanExtra("write", true);
             h.post(new Runnable() { public void run() { msgAck(mid, wr); } });
+        } else if (A_KACK.equals(a)) {
+            final String ids = intent.getStringExtra("ids"); final boolean wr = intent.getBooleanExtra("write", true);
+            h.post(new Runnable() { public void run() { kAckDo(ids, wr); } });
         } else if (A_RDONE.equals(a) || A_RSNZ.equals(a)) {
             final String key = intent.getStringExtra("key");
             final boolean done = A_RDONE.equals(a);
@@ -202,7 +209,9 @@ public class OrderRingService extends Service {
             if (!running) return;
             try { talk(); } catch (Exception ignore) { }
             int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-            h.postDelayed(this, (hr >= 7 && hr < 22) ? 15000L : 60000L);
+            /* 📉 योजना-16 (मुफ़्त सीमा): बात चल रही हो (10 मि में कोई संदेश आया) = 15 से.; बाकी ड्यूटी में 60 से., रात 5 मि। पहले हर फ़ोन हर 15 से. = 3,600 पढ़ाई/दिन */
+            boolean hot = System.currentTimeMillis() - tkHot < 10 * 60000L;
+            h.postDelayed(this, hot ? 15000L : (hr >= 7 && hr < 22) ? 60000L : 300000L);
         }
     };
 
@@ -214,6 +223,7 @@ public class OrderRingService extends Service {
             try { kaam(); } catch (Exception ignore) { }
             try { trkWatch(); } catch (Exception ignore) { }
             try { health(); } catch (Exception ignore) { }
+            dog();
             h.postDelayed(this, every() * 1000L);
         }
     };
@@ -381,12 +391,17 @@ public class OrderRingService extends Service {
                 .put("track", Fs.bool(TrackService.lastUp > 0 && now - TrackService.lastUp < 30 * 60000L)).put("model", Fs.str(Build.MANUFACTURER + " " + Build.MODEL));
         for (String k : new String[]{"notif", "loc", "mic", "cam", "gps", "batt", "fsi"}) f.put(k, Fs.bool(o.optBoolean(k, false)));
         f.put("bl", Fs.intv(o.optInt("bl", -1)));
+        /* ⏫ योजना-16: विक्रम जी को — कौन-सा APK, कितने खुले, कितने न देखे, सीढ़ी कहाँ तक, सबसे पुराना न देखा कब से; मोबाइल (📞 के लिए) */
+        SharedPreferences kp = getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
+        f.put("ver", Fs.str(ver(this))).put("kn", Fs.intv(kp.getInt("kn", 0))).put("kun", Fs.intv(kp.getInt("kun", 0))).put("kul", Fs.intv(kp.getInt("kul", 0)))
+                .put("kua", Fs.intv(kp.getLong("kua", 0))).put("kq", Fs.intv(kMode)).put("ph", Fs.str(myPh()));
         JSONArray w = new JSONArray().put(new JSONObject().put("update", new JSONObject().put("name", Fs.docPath(this, "dev/" + Fs.uid(this))).put("fields", f)));
         Fs.commit(this, w);
     }
 
     /* ───────── 🎙️ वॉकी-टॉकी: नए talk/* (अपने नहीं) — बिना छुए बजे, स्क्रीन बंद हो तब भी ───────── */
     private MediaPlayer tmp;
+    private long tkHot = 0;
     private void talk() throws Exception {
         if (!Fs.ready(this)) return;
         SharedPreferences p = prefs(this);
@@ -411,6 +426,7 @@ public class OrderRingService extends Service {
             String a = sv(f, "a");
             /* फ़ोन बंद/बिना नेट था तो भी: 6 घंटे तक का संदेश चालू होते ही बजे (Zello जैसा "रखा रहे, फिर बजे") */
             if (a.length() < 100 || System.currentTimeMillis() - ts > 6 * 3600000L) continue;
+            tkHot = System.currentTimeMillis();
             playTalk(a, sv(f, "mt"), sv(f, "by"));
             String nm = d.optString("name", ""); heard(nm.substring(nm.lastIndexOf('/') + 1), sv(f, "by"));
             return; // एक बार में एक; अगला अगले चक्कर में
@@ -474,8 +490,8 @@ public class OrderRingService extends Service {
     }
 
     private void remFetch() throws Exception {
-        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"conf\"}],\"limit\":20}}";
-        JSONArray arr = new JSONArray(Fs.runQuery(this, q));
+        /* 📉 योजना-16: पूरे conf (हर 5 मि ~10 पढ़ाई) की जगह सिर्फ़ conf/remind — 1 पढ़ाई, 10 मि में */
+        JSONObject one = Fs.get(this, "conf/remind", null);
         rFetch = System.currentTimeMillis();
         try { // पुराने दिनों की निशानियाँ साफ़
             Calendar k = Calendar.getInstance();
@@ -484,11 +500,8 @@ public class OrderRingService extends Service {
             for (String key : rp(this).getAll().keySet()) if (!key.startsWith("z|") && !key.startsWith(day)) ed.remove(key);
             ed.apply();
         } catch (Exception ignore) { }
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject d = arr.getJSONObject(i).optJSONObject("document");
-            if (d == null || !d.optString("name", "").endsWith("/remind")) continue;
-            JSONObject f = d.optJSONObject("fields");
-            if (f == null) continue;
+        if (one != null) {
+            JSONObject f = one;
             Object l = dec(f.optJSONObject("list"));
             rList = l instanceof JSONArray ? (JSONArray) l : new JSONArray();
             Object la = dec(f.optJSONObject("lat")), ln = dec(f.optJSONObject("lng"));
@@ -521,7 +534,7 @@ public class OrderRingService extends Service {
     private void remind() throws Exception {
         if (!Fs.ready(this)) return;
         long now = System.currentTimeMillis();
-        if (rList == null || now - rFetch > 5 * 60000L) remFetch();
+        if (rList == null || now - rFetch > 10 * 60000L) remFetch();
         String role = prefs(this).getString("role", "");
         Calendar k = Calendar.getInstance();
         int m = k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE);
@@ -576,35 +589,83 @@ public class OrderRingService extends Service {
     }
     static final String CH_TICK = "mr_tick_v1";
     static final String CH_TICK2 = "mr_tick_v2";
-    private long kFetch = 0;
     private JSONArray kq(String col, String em) throws Exception {
         String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"" + col + "\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"em\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":" + JSONObject.quote(em) + "}}},\"limit\":200}}";
         return new JSONArray(Fs.runQuery(this, q));
     }
+    /* ───────── 📋 हमारी टीम के काम — योजना-16 (30-11-2026): डाक-घंटी + ज़ोर की सीढ़ी ─────────
+     *  📯 हर मिनट (7–21; बाकी 6–23 में 5 मि) सिर्फ़ staff/{मेरा uid}.kv पढ़ो (1 पढ़ाई) — विक्रम जी (VBE/रसोई) इस साथी का कुछ भी लिखें तो kv बदलता है।
+     *  बदला / 30 मि हुए / पहली बार → तभी पूरा: tkaam (em==मैं, st=="open") · tmsg (em==मैं, d==आज + ring==true) · tvisit (em==मैं, day==आज/कल)।
+     *  (सिर्फ़ बराबरी वाले फ़िल्टर = Firestore के अपने इंडेक्स।) ऐसी पूछ न चले (HTTP 400) → पुराना तरीका (em== सब), फिर भी डाक-घंटी से ही।
+     *  पहले: हर मिनट सारे काम+संदेश+विज़िट = ~30,000 पढ़ाई/दिन/फ़ोन — सब साथी जुड़ते ही मुफ़्त सीमा (50,000) टूटती, ग्राहकों के ऑर्डर भी रुकते। */
+    private long kFetch = 0, kFull = 0, kEscAt = 0, okF = 0, dogAt = 0;
+    private String kBell = null;
+    private int kMode = 0; // 0 = छँटी पूछ · 1 = पुराना तरीका
+    static String ymd(Calendar c) { return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(c.getTime()); }
+    private JSONArray kq2(String col, String em, String f2, String v2) throws Exception {
+        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"" + col + "\"}],\"where\":{\"compositeFilter\":{\"op\":\"AND\",\"filters\":["
+                + "{\"fieldFilter\":{\"field\":{\"fieldPath\":\"em\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":" + JSONObject.quote(em) + "}}},"
+                + "{\"fieldFilter\":{\"field\":{\"fieldPath\":\"" + f2 + "\"},\"op\":\"EQUAL\",\"value\":" + v2 + "}}]}},\"limit\":200}}";
+        return new JSONArray(Fs.runQuery(this, q));
+    }
+    private static void addAll(JSONArray to, JSONArray from, HashSet<String> names) {
+        for (int i = 0; from != null && i < from.length(); i++) {
+            JSONObject d = from.optJSONObject(i) == null ? null : from.optJSONObject(i).optJSONObject("document");
+            if (d == null || !names.add(d.optString("name", ""))) continue;
+            to.put(from.optJSONObject(i));
+        }
+    }
+    private static String sq(String v) { return "{\"stringValue\":" + JSONObject.quote(v) + "}"; }
+    static String ver(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
+    private String myPh() { String d = prefs(this).getString("em", "").replaceAll("@.*", "").replaceAll("[^0-9]", ""); return d.length() >= 10 ? d.substring(d.length() - 10) : ""; }
+    private boolean inCall() {
+        try { int m = ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode(); return m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_RINGTONE; }
+        catch (Exception e) { return false; }
+    }
+
     private void kaam() throws Exception {
-        String em = prefs(this).getString("em", "");
-        if (em.length() == 0 || !Fs.ready(this)) return;
+        if (!Fs.ready(this) || prefs(this).getString("em", "").length() == 0) return;
         long now = System.currentTimeMillis();
-        if (now - kFetch < 60000L) return;
-        kFetch = now;
-        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        Calendar cal = Calendar.getInstance();
+        int hr = cal.get(Calendar.HOUR_OF_DAY);
         boolean night = hr >= 21 || hr < 7;
         SharedPreferences kp = getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
         boolean first = !kp.getBoolean("init2", false);
-        try { if (prefs(this).getInt("wait", 0) > 0) ownWatch(); } catch (Exception ignore) { }
+        try { if (prefs(this).getInt("wait", 0) > 0) { ownWatch(); ownKaam(); } } catch (Exception ignore) { }
+        try { kEsc(kp, false); } catch (Exception ignore) { } // ⏫ सीढ़ी — बिना पढ़ाई, पिछली सूची से
         if ((hr >= 23 || hr < 6) && !first) return;
-        String ack = kp.getString("ack", ",");
+        if (now - kFetch < (night ? 300000L : 60000L)) return;
+        kFetch = now;
+        String em = Fs.email(this);
+        if (em.length() == 0) em = prefs(this).getString("em", "");
+        String bell = null;
+        if (!first) { try { JSONObject bf = Fs.get(this, "staff/" + Fs.uid(this), new String[]{"kv"}); bell = bf == null ? "" : sv(bf, "kv"); } catch (Exception e) { bell = null; } }
+        boolean full = first || now - kFull > 30 * 60000L || (bell != null && !bell.equals(kBell)) || (bell == null && now - kFull > 5 * 60000L);
+        if (!full) return;
+        String td = ymd(cal); Calendar c2 = (Calendar) cal.clone(); c2.add(Calendar.DATE, 1); String tm = ymd(c2);
+        JSONArray tk = null, ms = new JSONArray(), vs = new JSONArray();
+        HashSet<String> names = new HashSet<>();
+        if (kMode == 0) {
+            try { tk = kq2("tkaam", em, "st", sq("open")); }
+            catch (Exception e) { if (String.valueOf(e.getMessage()).contains("HTTP 400")) kMode = 1; else throw e; }
+        }
+        if (kMode == 1) tk = kq("tkaam", em);
+        try { if (kMode == 0) { addAll(ms, kq2("tmsg", em, "d", sq(td)), names); addAll(ms, kq2("tmsg", em, "ring", "{\"booleanValue\":true}"), names); } else ms = kq("tmsg", em); } catch (Exception ignore) { }
+        try { if (kMode == 0) { addAll(vs, kq2("tvisit", em, "day", sq(td)), names); addAll(vs, kq2("tvisit", em, "day", sq(tm)), names); } else vs = kq("tvisit", em); } catch (Exception ignore) { }
+        kFull = now;
+        if (bell != null) kBell = bell;
+        String ack = kp.getString("ack", ","), seen = kp.getString("seen", ","), kdone = kp.getString("kdone", ",");
         String sirId = null, sirT = null;
-        String seen = kp.getString("seen", ",");
         StringBuilder ns = new StringBuilder(",");
-        String newT = null; int cnt = 0; boolean urgent = false; int openN = 0; java.util.ArrayList<String> tops = new java.util.ArrayList<>();
+        String newT = null; int cnt = 0; boolean urgent = false; int openN = 0; ArrayList<String> tops = new ArrayList<>();
+        JSONArray kop = new JSONArray();
         String ktone = prefs(this).getString("ktone", "tick");
-        java.util.HashSet<String> vdays = new java.util.HashSet<>();
+        HashSet<String> vdays = new HashSet<>();
+        JSONArray[] all = {tk, ms, vs};
         String[] cols = {"tkaam", "tmsg", "tvisit"};
-        for (String col : cols) {
-            JSONArray arr;
-            try { arr = kq(col, em); } catch (Exception e) { if (col.equals("tkaam")) throw e; continue; }
-            for (int i = 0; i < arr.length(); i++) {
+        for (int ci = 0; ci < 3; ci++) {
+            JSONArray arr = all[ci]; String col = cols[ci];
+            for (int i = 0; arr != null && i < arr.length(); i++) {
                 JSONObject d = arr.getJSONObject(i).optJSONObject("document");
                 if (d == null) continue;
                 JSONObject f = d.optJSONObject("fields");
@@ -617,31 +678,39 @@ public class OrderRingService extends Service {
                     Object rj = dec(f.optJSONObject("rej")), t = dec(f.optJSONObject("t"));
                     boolean rej = Boolean.TRUE.equals(rj) || (rj instanceof Double && (Double) rj > 0);
                     ur = Boolean.TRUE.equals(dec(f.optJSONObject("urgent")));
-                    key = "k" + id + (rej ? "~r" : "");
+                    String kk = id + (rej ? "~r" : "");
+                    if (kdone.contains("," + kk + ",")) continue; // साथी ने "✅ हो गया" दबाया — विक्रम जी की मुहर तक गिनती/याद में नहीं
+                    key = "k" + kk;
                     openN++; String tt = (ur ? "🚨 " : "") + (t == null ? "" : String.valueOf(t)); if (ur) tops.add(0, tt); else tops.add(tt);
+                    kop.put(new JSONObject().put("k", kk).put("t", tt.length() > 90 ? tt.substring(0, 90) : tt).put("ur", ur));
                     txt = (ur ? "🚨 " : "") + (rej ? "↺ फिर देखें: " : "📋 ") + (t == null ? "नया काम" : String.valueOf(t));
                 } else if (col.equals("tmsg")) {
                     if (!"d".equals(sv(f, "fr"))) continue;
-                    key = "m" + id; txt = "💬 विक्रम जी: " + sv(f, "t");
                     long mat = 0; try { mat = Long.parseLong(sv(f, "at").replaceAll("\\..*", "")); } catch (Exception ignore) { }
+                    if (now - mat > 36 * 3600000L) continue; // पुराना संदेश (ring वाली पूछ में सब आते हैं) — याद नहीं
+                    key = "m" + id;
+                    boolean clap = Boolean.TRUE.equals(dec(f.optJSONObject("clap")));
+                    txt = (clap ? "👏 " : "💬 विक्रम जी: ") + sv(f, "t");
                     if (Boolean.TRUE.equals(dec(f.optJSONObject("ring"))) && now - mat < 12 * 3600000L && !ack.contains("," + id + ",")) { sirId = id; sirT = sv(f, "t"); }
                 } else {
-                    vdays.add(sv(f, "day"));
-                    key = "v" + id + sv(f, "mt"); txt = "🗺️ " + ("".equals(sv(f, "day")) ? "" : sv(f, "day") + " की ") + "विज़िट आ गई";
+                    String vd = sv(f, "day");
+                    if (vd.length() > 0 && vd.compareTo(td) < 0) continue;
+                    vdays.add(vd);
+                    key = "v" + id + sv(f, "mt"); txt = "🗺️ " + ("".equals(vd) ? "" : vd + " की ") + "विज़िट आ गई";
                 }
                 ns.append(key).append(",");
                 if (!seen.contains("," + key + ",")) { cnt++; if (newT == null || ur) newT = txt; if (ur) urgent = true; }
             }
         }
+        kp.edit().putString("kop", kop.toString()).putInt("kn", openN).apply();
         try { KaamBubble.update(this, openN, !tops.isEmpty() && tops.get(0).startsWith("🚨"), tops); } catch (Exception ignore) { }
         if (sirId != null) siren(sirId, sirT, kp);
+        try { kEsc(kp, true); } catch (Exception ignore) { }
         if (night && !first) return;
         kp.edit().putString("seen", ns.toString()).putBoolean("init2", true).apply();
         /* 🗺️ योजना-6 (योजना-3 E6): विज़िट की तय याद — रात 8 बजे "कल की", सुबह 8:30 "आज की" (हर एक दिन में एक बार) */
         try {
             Calendar c = Calendar.getInstance(); int vh = c.get(Calendar.HOUR_OF_DAY), mn = c.get(Calendar.MINUTE);
-            java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
-            String td = df.format(c.getTime()); c.add(Calendar.DATE, 1); String tm = df.format(c.getTime());
             String vk = null, vt = null;
             if (vh == 20 && vdays.contains(tm)) { vk = tm + "pm"; vt = "🌙 कल की विज़िट तैयार है — रास्ता देख लीजिए"; }
             else if ((vh == 8 && mn >= 30 || vh == 9) && vdays.contains(td)) { vk = td + "am"; vt = "🗺️ आज की विज़िट — शुभ दिन! पहली यूनिट से शुरू करें"; }
@@ -655,40 +724,241 @@ public class OrderRingService extends Service {
                 kplay(ktone, 1);
             }
         } catch (Exception ignore) { }
-        /* 🔁 हर N मिनट याद (साथी चुने: 15/30/60/बंद; डिफ़ॉल्ट 30) — खुले काम हों तो ऊपर उतरती सूचना + चमक + धुन एक बार; रात 9–सुबह 7 नहीं */
-        int kb = prefs(this).getInt("kblink", 30);
-        long lb = kp.getLong("lblink", 0);
-        if (!first && cnt == 0 && kb > 0 && !night && openN > 0 && now - lb >= kb * 60000L) {
-            kp.edit().putLong("lblink", now).apply();
-            if (lb > 0) {
-                StringBuilder bt = new StringBuilder();
-                for (int i = 0; i < Math.min(3, tops.size()); i++) bt.append("• ").append(tops.get(i)).append("\n");
-                Notification.Builder rb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, CH_TICK2) : new Notification.Builder(this);
-                rb.setContentTitle("📋 याद: आपके " + openN + " काम बाकी").setContentText(tops.isEmpty() ? "हमारी टीम के काम" : tops.get(0))
-                        .setStyle(new Notification.BigTextStyle().bigText(bt.toString() + (openN > 3 ? "+ " + (openN - 3) + " और\n" : "") + "\nकाम होते ही \"✅ हो गया\" दबाएँ — विक्रम जी तक तुरंत पहुँचता है"))
-                        .setSmallIcon(R.mipmap.ic_launcher).setPriority(Notification.PRIORITY_HIGH).setVisibility(Notification.VISIBILITY_PUBLIC)
-                        .setAutoCancel(true).setOnlyAlertOnce(false).setContentIntent(openApp(7, false)).setCategory(Notification.CATEGORY_REMINDER)
-                        .setLights(0xFFE0B03C, 600, 900);
-                if (Build.VERSION.SDK_INT >= 26) rb.setTimeoutAfter(kb * 60000L);
-                try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_REM + 2, rb.build()); } catch (Exception ignore) { }
-                kplay(ktone, 1);
-            }
-        } else if (lb == 0 || cnt > 0) kp.edit().putLong("lblink", now).apply();
+        /* 🔁 हर N मिनट याद (साथी चुने: 15/30/60/बंद; डिफ़ॉल्ट 30) — खुले काम हों तो ऊपर उतरती सूचना + चमक + धुन एक बार; रात 9–सुबह 7 नहीं.
+         *  (डाक-घंटी के बाद पूरी पढ़ाई कम होती है, इसलिए याद की घड़ी अब kEsc के साथ हर चक्कर में — kRemind) */
+        kp.edit().putLong("lblink", cnt > 0 || kp.getLong("lblink", 0) == 0 ? now : kp.getLong("lblink", 0)).apply();
         if (first || cnt == 0) return;
         String body = newT + (cnt > 1 ? "\n+ " + (cnt - 1) + " और" : "");
+        String unseen = kUnseen(kp);
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, urgent ? CH_REM : CH_TICK2) : new Notification.Builder(this);
         b.setContentTitle(urgent ? "🚨 ज़रूरी काम — हमारी टीम" : "हमारी टीम" + (cnt > 1 ? " · " + cnt + " नए" : ""))
                 .setContentText(newT)
-                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setStyle(new Notification.BigTextStyle().bigText(body + (unseen.length() > 0 ? "\n\n\"👁 देख लिया\" दबाएँ — विक्रम जी को पता चल जाएगा" : "")))
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setPriority(urgent ? Notification.PRIORITY_MAX : Notification.PRIORITY_HIGH)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
                 .setContentIntent(openApp(7, false));
+        if (unseen.length() > 0) {
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "👁 देख लिया",
+                    PendingIntent.getService(this, 40, new Intent(this, OrderRingService.class).setAction(A_KACK).putExtra("ids", unseen), fl)).build());
+        }
         if (urgent) b.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(openApp(8, false), true);
         else b.setCategory(Notification.CATEGORY_MESSAGE).setTimeoutAfter(6 * 3600000L);
         try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_REM + 1, b.build()); } catch (Exception ignore) { }
         kplay(ktone, urgent ? 3 : 2); /* पहले: ज़रूरी पर 40 से. की लूप घंटी — अब साथी की धुन 3 बार, रील रुके नहीं */
+    }
+
+    /** न देखे खुले कामों की चाबियाँ (कॉमा से) — "👁 देख लिया" बटन के लिए */
+    private String kUnseen(SharedPreferences kp) {
+        StringBuilder u = new StringBuilder();
+        try {
+            JSONArray op = new JSONArray(kp.getString("kop", "[]"));
+            String seen = kp.getString("kseen", ","), done = kp.getString("kdone", ",");
+            for (int i = 0; i < op.length(); i++) { String k = op.getJSONObject(i).optString("k"); if (k.length() == 0 || seen.contains("," + k + ",") || done.contains("," + k + ",")) continue; if (u.length() > 0) u.append(','); u.append(k); }
+        } catch (Exception ignore) { }
+        return u.toString();
+    }
+
+    /** ⏫ योजना-16: न देखे खुले काम पर ज़ोर की सीढ़ी (विक्रम जी: "जवाब न दें तो अच्छे लेवल की बीप")
+     *  0 = आते ही (ऊपर वाली सूचना + धुन) · 1 = 10 मि (🚨 3) ऊँची सूचना + धुन 3 बार + कंपन · 2 = 25 मि (🚨 8) पूरी स्क्रीन + अलार्म (40 से.) · फिर हर 30 मि (🚨 15), कुल 8 सीढ़ी।
+     *  सिर्फ़ 7–21 बजे, कॉल के बीच नहीं, दो बार के बीच कम से कम 5 मि। "👁 देख लिया" / ऐप में "मेरा दिन" खुला / कोई जवाब = रुके।
+     *  हाल dev में (kun न देखे, kul सीढ़ी, kua कब से) → विक्रम जी के 📡 पन्ने और मालिक के फ़ोन (ownKaam) तक। देखे जा चुके कामों की धीमी याद = kblink (हर 30 मि)। */
+    private void kEsc(SharedPreferences kp, boolean force) throws Exception {
+        long now = System.currentTimeMillis();
+        if (!force && now - kEscAt < 30000L) return;
+        kEscAt = now;
+        JSONArray op = new JSONArray(kp.getString("kop", "[]"));
+        String seen = kp.getString("kseen", ","), done = kp.getString("kdone", ",");
+        JSONObject st = new JSONObject(kp.getString("kst", "{}")), nst = new JSONObject();
+        ArrayList<JSONObject> un = new ArrayList<>(), due = new ArrayList<>();
+        int top = 0, kul = 0; long kua = 0;
+        for (int i = 0; i < op.length(); i++) {
+            JSONObject x = op.getJSONObject(i); String k = x.optString("k");
+            if (k.length() == 0 || seen.contains("," + k + ",") || done.contains("," + k + ",")) continue;
+            JSONArray s = st.optJSONArray(k);
+            if (s == null) s = new JSONArray().put(now).put(0).put(now);
+            nst.put(k, s); un.add(x);
+            long f = s.getLong(0), w = s.getLong(2); int lv = s.getInt(1); boolean ur = x.optBoolean("ur");
+            kul = Math.max(kul, lv); if (kua == 0 || f < kua) kua = f;
+            long nx = lv == 0 ? f + (ur ? 3 : 10) * 60000L : lv == 1 ? Math.max(f + (ur ? 8 : 25) * 60000L, w + (ur ? 5 : 15) * 60000L) : w + (ur ? 15 : 30) * 60000L;
+            if (lv < 8 && now >= nx) { due.add(x); top = Math.max(top, lv + 1); }
+        }
+        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        boolean go = !due.isEmpty() && hr >= 7 && hr < 21 && now - kp.getLong("kel", 0) >= 5 * 60000L && !inCall();
+        if (go) {
+            for (JSONObject x : due) { JSONArray s = nst.getJSONArray(x.optString("k")); s.put(1, s.getInt(1) + 1); s.put(2, now); kul = Math.max(kul, s.getInt(1)); }
+        }
+        kp.edit().putString("kst", nst.toString()).putInt("kun", un.size()).putInt("kul", un.isEmpty() ? 0 : kul).putLong("kua", kua).apply();
+        if (un.isEmpty()) { try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NID_KESC); } catch (Exception ignore) { } }
+        if (go) { kp.edit().putLong("kel", now).apply(); kFire(un, top); }
+        kRemind(kp, un.size());
+    }
+
+    private void kFire(ArrayList<JSONObject> un, int lv) {
+        StringBuilder ids = new StringBuilder(), body = new StringBuilder();
+        boolean urg = false;
+        for (int i = 0; i < un.size(); i++) {
+            JSONObject x = un.get(i);
+            if (ids.length() > 0) ids.append(',');
+            ids.append(x.optString("k"));
+            if (x.optBoolean("ur")) urg = true;
+            if (i < 4) body.append("• ").append(x.optString("t")).append("\n");
+        }
+        if (un.size() > 4) body.append("+ ").append(un.size() - 4).append(" और\n");
+        boolean loud = lv >= 2;
+        int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent ok = PendingIntent.getService(this, 41, new Intent(this, OrderRingService.class).setAction(A_KACK).putExtra("ids", ids.toString()), fl);
+        String title = loud ? "🔔 " + un.size() + " काम आपका इंतज़ार कर रहे हैं — अभी तक नहीं देखे" : "👀 " + (urg ? "🚨 ज़रूरी — " : "") + un.size() + " काम अभी तक नहीं देखे";
+        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, CH_REM) : new Notification.Builder(this);
+        b.setContentTitle(title).setContentText(un.isEmpty() ? "हमारी टीम" : un.get(0).optString("t"))
+                .setStyle(new Notification.BigTextStyle().bigText(body + "\n\"👁 देख लिया\" दबाएँ — विक्रम जी तक पहुँच जाएगा।" + (loud ? "" : " नहीं तो थोड़ी देर में अलार्म बजेगा।")))
+                .setSmallIcon(R.mipmap.ic_launcher).setCategory(loud ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
+                .setPriority(loud ? Notification.PRIORITY_MAX : Notification.PRIORITY_HIGH).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(loud).setAutoCancel(!loud).setContentIntent(openApp(13, false)).setLights(0xFFE0B03C, 500, 500)
+                .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "👁 देख लिया", ok).build())
+                .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "📋 खोलें", openApp(14, false)).build());
+        if (loud) b.setFullScreenIntent(openApp(15, false), true);
+        try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_KESC, b.build()); } catch (Exception ignore) { }
+        try { // बंद स्क्रीन 10 से. जगे — चमक दिखे
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (!pm.isInteractive()) { @SuppressWarnings("deprecation") PowerManager.WakeLock w = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "rasoi:kesc"); w.acquire(10000); }
+        } catch (Exception ignore) { }
+        if (loud) remSound(prefs(this).getString("tone", "t1"));
+        else {
+            kplay(prefs(this).getString("ktone", "tick"), 3);
+            try { if (vib != null) { long[] pat = new long[]{0, 400, 250, 400, 250, 400}; if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(pat, -1)); else vib.vibrate(pat, -1); } } catch (Exception ignore) { }
+        }
+    }
+
+    /** 🔁 देखे जा चुके (पर पूरे नहीं) कामों की धीमी याद — हर kblink मिनट (15/30/60/बंद, साथी चुने), रात 9–7 नहीं; न देखे हों तो सीढ़ी ही काफ़ी */
+    private void kRemind(SharedPreferences kp, int unseen) {
+        try {
+            long now = System.currentTimeMillis();
+            int kb = prefs(this).getInt("kblink", 30), hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            JSONArray op = new JSONArray(kp.getString("kop", "[]"));
+            long lb = kp.getLong("lblink", 0);
+            if (kb <= 0 || op.length() == 0 || unseen > 0 || hr < 7 || hr >= 21 || !kp.getBoolean("init2", false)) return;
+            if (lb == 0) { kp.edit().putLong("lblink", now).apply(); return; }
+            if (now - lb < kb * 60000L) return;
+            kp.edit().putLong("lblink", now).apply();
+            ArrayList<String> tops = new ArrayList<>();
+            for (int i = 0; i < op.length(); i++) { String t = op.getJSONObject(i).optString("t"); if (t.startsWith("🚨")) tops.add(0, t); else tops.add(t); }
+            StringBuilder bt = new StringBuilder();
+            for (int i = 0; i < Math.min(3, tops.size()); i++) bt.append("• ").append(tops.get(i)).append("\n");
+            Notification.Builder rb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, CH_TICK2) : new Notification.Builder(this);
+            rb.setContentTitle("📋 याद: आपके " + op.length() + " काम बाकी").setContentText(tops.isEmpty() ? "हमारी टीम के काम" : tops.get(0))
+                    .setStyle(new Notification.BigTextStyle().bigText(bt.toString() + (op.length() > 3 ? "+ " + (op.length() - 3) + " और\n" : "") + "\nकाम होते ही \"✅ हो गया\" दबाएँ — विक्रम जी तक तुरंत पहुँचता है"))
+                    .setSmallIcon(R.mipmap.ic_launcher).setPriority(Notification.PRIORITY_HIGH).setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setAutoCancel(true).setOnlyAlertOnce(false).setContentIntent(openApp(7, false)).setCategory(Notification.CATEGORY_REMINDER)
+                    .setLights(0xFFE0B03C, 600, 900);
+            if (Build.VERSION.SDK_INT >= 26) rb.setTimeoutAfter(kb * 60000L);
+            ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_REM + 2, rb.build());
+            kplay(prefs(this).getString("ktone", "tick"), 1);
+        } catch (Exception ignore) { }
+    }
+
+    /** साथी ने देख लिया (सूचना का बटन / ऐप) — सीढ़ी रुके; write = tkr "seen" (विक्रम जी के 📥 में 👁) — बटन से आया हो तभी (ऐप ख़ुद लिखता है) */
+    private void kAckDo(String ids, boolean write) {
+        if (ids == null || ids.length() == 0) return;
+        kMark(this, ids.split(","), false);
+        SharedPreferences kp = getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
+        if (write || kUnseen(kp).length() == 0) {
+            remStop(); kstop();
+            try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NID_KESC); } catch (Exception ignore) { }
+        }
+        try { kEsc(kp, true); } catch (Exception ignore) { }
+        if (!write) return;
+        try {
+            String em = Fs.email(this);
+            if (em.length() == 0) em = prefs(this).getString("em", "");
+            long at = System.currentTimeMillis(); int i = 0;
+            JSONArray w = new JSONArray();
+            for (String k : ids.split(",")) {
+                String kid = k.replace("~r", "");
+                if (kid.length() == 0 || kid.length() > 80) continue;
+                JSONObject f = new JSONObject().put("kid", Fs.str(kid)).put("em", Fs.str(em)).put("ans", Fs.str("seen")).put("at", Fs.intv(at)).put("by", Fs.str(Fs.name(this)));
+                String did = (kid.length() > 60 ? kid.substring(0, 60) : kid) + "_n" + Long.toString(at + i++, 36);
+                w.put(new JSONObject().put("update", new JSONObject().put("name", Fs.docPath(this, "tkr/" + did)).put("fields", f)).put("currentDocument", new JSONObject().put("exists", false)));
+                if (w.length() >= 60) break;
+            }
+            if (w.length() > 0) Fs.commit(this, w);
+        } catch (Exception ignore) { }
+    }
+
+    /** देखे / "हो गया" वाले कामों की सूची (ऐप में, ",a,b," — आख़िरी ~9 हज़ार अक्षर) — लौटाए: कुछ नया जुड़ा? */
+    static synchronized boolean kMark(Context c, String[] ids, boolean done) {
+        SharedPreferences kp = c.getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
+        String key = done ? "kdone" : "kseen", cur = kp.getString(key, ",");
+        StringBuilder add = new StringBuilder();
+        for (String k : ids) if (k != null && k.trim().length() > 0 && !cur.contains("," + k.trim() + ",") && add.indexOf("," + k.trim() + ",") < 0) add.append(k.trim()).append(',');
+        if (add.length() == 0) return false;
+        String nv = cur + add;
+        if (nv.length() > 12000) nv = "," + nv.substring(nv.indexOf(',', nv.length() - 9000) + 1);
+        kp.edit().putString(key, nv).apply();
+        return true;
+    }
+
+    /** 👀 योजना-16 — मालिक का फ़ोन, हर 10 मि (8–21): dev/* पढ़ो (हर साथी का फ़ोन ख़ुद लिखता है)।
+     *  सीढ़ी 2+ (अलार्म बज चुका) और 30 मि से न देखा → सूचना + 📞 (हर साथी 2 घंटे में एक बार) · फ़ोन 6 घंटे से चुप और खुले काम → दिन में एक बार। */
+    private void ownKaam() throws Exception {
+        long now = System.currentTimeMillis();
+        if (now - okF < 10 * 60000L) return;
+        okF = now;
+        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (hr < 8 || hr >= 21) return;
+        JSONArray arr = new JSONArray(Fs.runQuery(this, "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"dev\"}],\"limit\":80}}"));
+        SharedPreferences kp = getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
+        String me = ""; try { me = Fs.uid(this); } catch (Exception ignore) { }
+        String td = ymd(Calendar.getInstance());
+        StringBuilder t = new StringBuilder(); String first = "", ph1 = ""; int n = 0;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject d = arr.getJSONObject(i).optJSONObject("document"); if (d == null) continue;
+            JSONObject f = d.optJSONObject("fields"); if (f == null) continue;
+            String nm = d.optString("name", ""), uid = nm.substring(nm.lastIndexOf('/') + 1);
+            if (uid.equals(me) || "owner".equals(sv(f, "role"))) continue;
+            long ts = 0, kua = 0; int kun = 0, kul = 0, kn = 0;
+            try { ts = Long.parseLong(sv(f, "ts").replaceAll("\\..*", "")); kua = Long.parseLong(("0" + sv(f, "kua")).replaceAll("\\..*", "")); kun = Integer.parseInt("0" + sv(f, "kun")); kul = Integer.parseInt("0" + sv(f, "kul")); kn = Integer.parseInt("0" + sv(f, "kn")); } catch (Exception ignore) { }
+            String who = sv(f, "name").length() > 0 ? sv(f, "name") : "साथी", ph = sv(f, "ph"), line = null;
+            if (kun > 0 && kul >= 2 && kua > 0 && now - kua > 30 * 60000L && now - ts < 40 * 60000L) {
+                if (now - kp.getLong("ow|" + uid, 0) < 2 * 3600000L) continue;
+                kp.edit().putLong("ow|" + uid, now).apply();
+                line = "👀 " + who + ": " + kun + " काम " + ((now - kua) / 60000L) + " मि से बिना देखे — उनके फ़ोन पर अलार्म बज चुका";
+            } else if (kn > 0 && ts > 0 && now - ts > 6 * 3600000L && now - ts < 7 * 86400000L) {
+                if (td.equals(kp.getString("od|" + uid, ""))) continue;
+                kp.edit().putString("od|" + uid, td).apply();
+                line = "📵 " + who + " का फ़ोन " + ((now - ts) / 3600000L) + " घंटे से चुप — " + kn + " काम खुले (ऐप/नेट/बैटरी देखें)";
+            }
+            if (line == null) continue;
+            n++; t.append(line).append("\n"); if (first.length() == 0) first = line; if (ph1.length() == 0 && ph.matches("\\d{10}")) ph1 = ph;
+        }
+        if (n == 0) return;
+        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, CH_TICK2) : new Notification.Builder(this);
+        b.setContentTitle(n == 1 ? first : "👀 " + n + " साथी काम नहीं देख रहे").setContentText(n == 1 ? "कॉल करके पूछ लीजिए" : first)
+                .setStyle(new Notification.BigTextStyle().bigText(t + "\nकॉल करके पूछ लीजिए · VBE मैनेजर → और → 📡 टीम तक पहुँच"))
+                .setSmallIcon(R.mipmap.ic_launcher).setPriority(Notification.PRIORITY_HIGH).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setAutoCancel(true).setContentIntent(openApp(16, false)).setCategory(Notification.CATEGORY_REMINDER).setLights(0xFFDC2626, 500, 500);
+        if (ph1.length() == 10) {
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + ph1)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "📞 कॉल", PendingIntent.getActivity(this, 17, dial, fl)).build());
+        }
+        try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_OWNK, b.build()); } catch (Exception ignore) { }
+        kplay(prefs(this).getString("ktone", "tick"), 2);
+    }
+
+    /** 🐕 पहरेदार: हर ~5 मि अगले 20 मि का अलार्म आगे खिसकाओ — सेवा मर जाए (फ़ोन ने मारी) तो अलार्म बजे → Boot फिर चालू करे (बैटरी-छूट वाले फ़ोन पर पक्का) */
+    private void dog() {
+        long now = System.currentTimeMillis();
+        if (now - dogAt < 5 * 60000L) return;
+        dogAt = now;
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            PendingIntent pi = PendingIntent.getBroadcast(this, 42, new Intent(this, Boot.class).setAction(A_DOG), PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+            long at = now + 20 * 60000L;
+            if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); else am.set(AlarmManager.RTC_WAKEUP, at, pi);
+        } catch (Exception ignore) { }
     }
 
     /** 🚨 योजना-9: विक्रम जी का सायरन वाला संदेश — पूरी स्क्रीन + अलार्म की आवाज़ (40 से.), "✅ देख लिया" तक हर 2 मिनट फिर */
@@ -729,7 +999,8 @@ public class OrderRingService extends Service {
         long now = System.currentTimeMillis();
         if (now - owF < 60000L) return;
         owF = now;
-        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"tmsg\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"at\"},\"op\":\"GREATER_THAN\",\"value\":{\"integerValue\":\"" + (now - 3 * 3600000L) + "\"}}},\"limit\":100}}";
+        /* 📉 योजना-16: 3 घंटे की जगह 25 मि की खिड़की — 3 मि बाद वाला अलार्म इतने में बज चुका होता है; पढ़ाई कम */
+        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"tmsg\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"at\"},\"op\":\"GREATER_THAN\",\"value\":{\"integerValue\":\"" + (now - 25 * 60000L) + "\"}}},\"limit\":100}}";
         JSONArray arr = new JSONArray(Fs.runQuery(this, q));
         SharedPreferences kp = getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
         String esc = kp.getString("esc", ",");
@@ -744,7 +1015,7 @@ public class OrderRingService extends Service {
             wait.add(new String[]{id, sv(f, "to"), sv(f, "t")});
         }
         if (wait.isEmpty()) return;
-        String q2 = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"tkh\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"at\"},\"op\":\"GREATER_THAN\",\"value\":{\"integerValue\":\"" + (now - 3 * 3600000L) + "\"}}},\"limit\":300}}";
+        String q2 = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"tkh\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"at\"},\"op\":\"GREATER_THAN\",\"value\":{\"integerValue\":\"" + (now - 40 * 60000L) + "\"}}},\"limit\":300}}";
         JSONArray hs = new JSONArray(Fs.runQuery(this, q2));
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (int i = 0; i < hs.length(); i++) { JSONObject d = hs.getJSONObject(i).optJSONObject("document"); if (d != null && d.optJSONObject("fields") != null) seen.add(sv(d.optJSONObject("fields"), "m")); }
@@ -979,11 +1250,14 @@ public class OrderRingService extends Service {
             try {
                 // 📍 16-11: फ़ोन दोबारा चालू हो तो जगह वाली सेवा भी अपने-आप (साथी को कुछ नहीं करना)
                 // 🔌 28-11 (योजना-13): फ़ोन चालू हुआ — दर्ज (बंद कब हुआ था, TrackService ने PWROFF लिखा)
+                // 🐕 30-11 योजना-16: पहरेदार का अलार्म — जो सेवा चल रही हो उसे मत छेड़ो, सिर्फ़ मरी हुई फिर चालू
+                boolean dog = A_DOG.equals(i.getAction());
                 if (c.getSharedPreferences("mr_trk", Context.MODE_PRIVATE).getBoolean("on", false) && Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))
                     TrackService.append(c, System.currentTimeMillis() + ",PWRON");
-                if (c.getSharedPreferences("mr_trk", Context.MODE_PRIVATE).getBoolean("on", false))
+                if (c.getSharedPreferences("mr_trk", Context.MODE_PRIVATE).getBoolean("on", false) && !(dog && TrackService.running))
                     try { androidx.core.content.ContextCompat.startForegroundService(c, new Intent(c, TrackService.class)); } catch (Exception ignore) { }
                 if (!prefs(c).getBoolean("on", false)) return;
+                if (dog && running) return;
                 androidx.core.content.ContextCompat.startForegroundService(c, new Intent(c, OrderRingService.class));
             } catch (Exception ignore) { }
         }

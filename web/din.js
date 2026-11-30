@@ -35,7 +35,7 @@ function dinNew() {
   const fresh = cur.filter(x => !known.includes(x)); DIN.fresh = fresh; LS.set("mr_known", Array.from(new Set(known.concat(cur))).slice(-600)); if (fresh.length) tick() }
 const isFresh = key => (DIN.fresh || []).includes(key);
 /* ── देखा (एक बार) ── */
-function dinSeen() { if (DB.mode !== "fs") return; const S = LS.get("mr_seen", {}); let ch = false;
+function dinSeen() { if (DB.mode !== "fs") return; const S = LS.get("mr_seen", {}); let ch = false; kNat(kmOpen().map(kKey));
   kmOpen().forEach(k => { if (S[k.id]) return; S[k.id] = now(); ch = true; const at = now(); qSend("tkr", k.id.slice(0, 60) + "_s" + at.toString(36), { kid: k.id, em: kmEm(), ans: "seen", at, by: ME.name }) });
   if (ch) LS.set("mr_seen", S) }
 /* ── समय-सीमा और उम्र ── */
@@ -84,7 +84,7 @@ function vDin() {
   const goal = P.goal || 100, st = P.today || 0, pct = Math.min(100, Math.round(st * 100 / goal));
   return `<div class="dhi"><div class="ring" style="--p:${pct}"><b>${st}</b><small>⭐</small></div><div><b>🙏 नमस्ते ${E(myFirst())}</b><span>आज ${V ? (V.v || []).length + " यूनिट · " : ""}${op.length} काम — समय पर सेवा, हमारी पहचान${P.streak ? ` · 🔥 ${P.streak} दिन` : ""}</span></div></div>
    ${DIN.off ? `<div class="tkrej" style="background:#e2e8f0;color:#334155">📶 नेट नहीं — पिछली बार का दिखा रहे हैं</div>` : ""}${outBar()}
-   ${vSiren()}${vVisit()}${vKaam()}${vMsg()}
+   ${vSiren()}${vClap()}${vVisit()}${vKaam()}${vMsg()}
    ${today.length ? `<details class="tkg"><summary><b>✅ आज किया</b><span>${today.length}</span></summary>${today.map(k => `<div class="row"><span>${E(k.t)}</span><b>⭐ ${k.stars || k.earn || ""}</b></div>`).join("")}</details>` : ""}` }
 /* 🚨 योजना-9 (17-11): विक्रम जी का सायरन वाला संदेश — सबसे ऊपर लाल; "✅ देख लिया" = tkh रसीद (न दबाएँ तो 3 मिनट बाद विक्रम जी के फ़ोन पर अलार्म) */
 const sirAck = () => LS.get("mr_sack", []);
@@ -100,6 +100,7 @@ function dinClick(x) { const k = x.dataset.tk;
   if (k === "ref") return Promise.all([kaamLoad(true), dinLoad()]).then(dinRedraw);
   if (k === "msend") return msgSend();
   if (k === "mack") return sirAckDo(x.dataset.id);
+  if (k === "clapok") return clapOk(x.dataset.id);
   if (k === "kreq") return kreqSend();
   if (k === "vz") return vzAns(x.dataset.v, +x.dataset.i, x.dataset.a2);
   kaamAns(x.dataset.id, k, $("#kmh")) }
@@ -160,3 +161,17 @@ function ktSheet() { const KT = ["tick"].concat(Array.from({ length: 20 }, (_, i
     if (t.dataset.kb != null) { B = +t.dataset.kb; return $$("#kbs button", b).forEach(x => x.classList.toggle("on", x === t)) }
     LS.set("mr_ktone", T); LS.set("mr_kblink", B); toast("✔ धुन: " + nm(T) + " · याद: " + (B ? "हर " + B + " मिनट" : "बंद")); closeSheet(); try { native() } catch (x) { } } }
 (() => { const st = document.createElement("style"); st.textContent = `.tk.urg:not(.dn),.tk.late:not(.dn){animation:kbl 9s ease-in-out infinite}@keyframes kbl{0%,86%,100%{box-shadow:0 1px 3px #0002}90%,96%{box-shadow:0 0 0 4px #ef444466}}`; document.head.appendChild(st) })();
+
+/* 👏 योजना-16 (30-11, विक्रम जी: "उनको पॉइंट भी मिले, उनका हौसला भी बढ़े"): VBE से विक्रम जी की शाबाशी (tmsg clap:true, +5 ⭐)
+   "मेरा दिन" में सबसे ऊपर सुनहरा कार्ड + पहली बार ⭐ बौछार; "🙏 धन्यवाद" दबाने तक 2 दिन रहता है। */
+const clapAck = () => LS.get("mr_clap", []);
+const claps = () => DIN.M.filter(m => m.fr === "d" && m.clap && now() - (m.at || 0) < 48 * 3600e3 && !clapAck().includes(m.id)).slice(-3);
+function vClap() { const L = claps(); if (!L.length) return "";
+  const B = LS.get("mr_clapb", []), nb = L.filter(m => !B.includes(m.id)); if (nb.length) { LS.set("mr_clapb", B.concat(nb.map(m => m.id)).slice(-60)); setTimeout(() => { try { burstStars(5 * nb.length) } catch (e) { } }, 350) }
+  return L.map(m => `<div class="clap"><div class="clap1">👏</div><div class="clap2"><b>विक्रम जी की शाबाशी!</b><span>${E(String(m.t || "").replace(/^👏\s*/, ""))}</span><small>${hm(m.at)} · आपके ⭐ में +5 जुड़ गए</small></div><button data-tk="clapok" data-id="${E(m.id)}">🙏 धन्यवाद</button></div>`).join("") }
+function clapOk(id) { LS.set("mr_clap", clapAck().concat([id]).slice(-80)); toast("🙏 ऐसे ही समय पर काम करते रहिए — आप टीम की शान हैं"); dinRedraw() }
+(() => { const st = document.createElement("style"); st.textContent = `
+.clap{display:flex;gap:10px;align-items:center;background:linear-gradient(135deg,#fef3c7,#fde68a);border:2px solid #f59e0b;border-radius:16px;padding:10px 12px;margin:8px 0;box-shadow:0 2px 10px #f59e0b55;animation:clapIn .6s ease-out}
+.clap1{font-size:34px;line-height:1;flex:0 0 auto}.clap2{flex:1;min-width:0}.clap2 b{display:block;font-size:16px;color:#7a1c1c}.clap2 span{display:block;font-size:14px;color:#3f2a07;overflow-wrap:anywhere}.clap2 small{font-size:11.5px;color:#92400e}
+.clap button{flex:0 0 auto;border:0;border-radius:12px;padding:9px 10px;background:#7a1c1c;color:#fde68a;font-weight:700;font-size:13px}
+@keyframes clapIn{0%{transform:scale(.85);opacity:0}70%{transform:scale(1.03);opacity:1}100%{transform:scale(1)}}`; document.head.appendChild(st) })();

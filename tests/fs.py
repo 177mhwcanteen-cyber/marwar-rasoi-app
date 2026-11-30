@@ -39,6 +39,11 @@ async def fake(route):
             if not email or w.get("field", {}).get("fieldPath") != "em" or w.get("value", {}).get("stringValue") != email: return await J([{"error": {"message": "PERMISSION_DENIED"}}], 403)
             return await J([{"document": {"name": "x/" + k, "fields": f}} for k, f in DOCS.items() if k.startswith(col + "/") and sv(f, "em") == email] or [{}])
         return await J([{"document": {"name": "x/" + k, "fields": f}} for k, f in DOCS.items() if k.startswith(col + "/")] or [{}])
+    if path == ":commit":  # योजना-13/16: APK-रूप में जगह की मुहर (trk) आदि — कई लिखाई एक साथ (परीक्षा में बस रख लें)
+        for w in body.get("writes", []):
+            up = w.get("update") or {}; k = up.get("name", "").split("/documents/", 1)[-1]
+            if k: DOCS[k] = dict(DOCS.get(k, {}), **up.get("fields", {})) if w.get("updateMask") else up.get("fields", {})
+        return await J({"writeResults": []})
     col, _, did = path.strip("/").partition("/")
     if rq.method == "POST":
         did = q["documentId"][0]; f = body["fields"]
@@ -150,6 +155,25 @@ async def main():
             ok(any(k.startswith("tkr/") and "फ़ोन नहीं उठा" in (sv(v, "note") or "") for k, v in DOCS.items()), "❌ नहीं: तैयार कारण एक दबाव में")
         ok(await kb.evaluate("(()=>{let n=0;const o=document.hidden;Object.defineProperty(document,'hidden',{value:true,configurable:true});const a=TICK.n;tick();n=TICK.n-a;Object.defineProperty(document,'hidden',{value:o,configurable:true});return n===0})()"), "ऐप पीछे हो तो वेब से आवाज़ नहीं")
         await kb.click('#tabs [data-t="din"]')
+        # योजना-16 (30-11): ⏫ APK को "देख लिया" (kSeen) · 💬 स्थिति एक दबाव में · 👏 शाबाशी कार्ड · 📯 डाक-घंटी · 📣/🚨 पर आज की तारीख़ (d)
+        await kb.evaluate("""window.__ks=[];window.Capacitor={isNativePlatform:()=>true,Plugins:{BtPrinter:new Proxy({},{get:(t,k)=>k==='kSeen'?(o=>{window.__ks.push(o);return Promise.resolve({ok:true})}):(()=>Promise.resolve({perm:true,gps:true,ok:true,on:true}))})}}""")
+        await kb.evaluate("dinSeen()"); ks = await kb.evaluate("window.__ks")
+        ok(len(ks) >= 1 and "k2" in (ks[-1].get("ids") or []), "⏫ मेरा दिन खुला → APK को kSeen: " + str(ks)[:120])
+        await kb.click('[data-tk="note"]'); await kb.wait_for_selector('.qr [data-q]'); n = await kb.locator('.qr [data-q]').count(); await kb.screenshot(path=SH + "/rasoi-sthiti.png")
+        await kb.locator('.qr [data-q]:has-text("आधा काम")').click(); await kb.wait_for_timeout(900)
+        ok(n >= 5 and any(k.startswith("tkr/") and "आधा काम हो गया" in (sv(v, "note") or "") for k, v in DOCS.items()), "💬 स्थिति एक दबाव में (" + str(n) + " बटन)")
+        ks = await kb.evaluate("window.__ks"); ok(sum(1 for x in ks if "k2" in (x.get("ids") or [])) >= 2 and not any(x.get("done") for x in ks), "जवाब पर भी kSeen (done नहीं)")
+        await kb.evaluate("delete window.Capacitor; $('#sheet.open') && closeSheet()")
+        await ow.evaluate(f"fsSet('tmsg','c1',{{em:'{KB}',fr:'d',t:'👏 शाबाश कैलाश! #0017 चेक लाना — समय पर पूरा किया 🌟 +5 ⭐',kid:'k2',at:Date.now(),by:'विक्रम जी',clap:true,d:'{TD}'}})")
+        await kb.click('[data-tk="ref"]'); await kb.wait_for_selector('.clap'); t = await kb.inner_text('.clap'); await kb.wait_for_timeout(500)
+        ok("विक्रम जी की शाबाशी" in t and "#0017" in t and not t.strip().startswith("👏 शाबाश कैलाश! 👏") and await kb.evaluate("LS.get('mr_clapb',[]).includes('c1')"), "👏 शाबाशी कार्ड + ⭐ बौछार: " + t[:80])
+        await kb.evaluate("window.scrollTo(0,0)"); await kb.locator('.clap').scroll_into_view_if_needed(); await kb.screenshot(path=SH + "/rasoi-clap.png")
+        await kb.click('[data-tk="clapok"]'); await kb.wait_for_timeout(400); ok(await kb.locator('.clap').count() == 0, "🙏 धन्यवाद → कार्ड हटा")
+        r = await kb.evaluate("(async()=>{KB.v=null;const a=await kBellSkip(),b=await kBellSkip();return [a,b]})()"); ok(r == [False, True], "📯 घंटी न बदली = पूरी पढ़ाई नहीं " + str(r))
+        await ow.evaluate(f"kBump(['{USERS[KB]['uid']}'])"); await ow.wait_for_timeout(300)
+        r = await kb.evaluate("kBellSkip()"); ok(r is False and sv(DOCS["staff/" + USERS[KB]["uid"]], "role") == "saathi", "📯 विक्रम जी ने लिखा → घंटी बदली, staff का बाकी वैसा ही")
+        S = [f for k, f in DOCS.items() if k.startswith("tmsg/") and ("पार्टी है" in (sv(f, "t") or "") or "बायोमेट्रिक" in (sv(f, "t") or ""))]
+        ok(len(S) == 2 and all(sv(f, "d") == TD for f in S) and (DOCS["staff/" + USERS[KB]["uid"]].get("kv") or {}).get("integerValue"), "📣/🚨 संदेश पर आज की तारीख़ (d) + घंटी")
         await ow.evaluate("kaamSheet()"); await ow.wait_for_selector("#sheet .tkg"); t = await ow.inner_text("#sheet"); ok("स्वरूप जी" in t and "कैलाश भाई" in t, "डायरेक्टर को सबका हाल: " + t[:200]); await ow.click("#sheet .sx")
         cu = await page("customer"); await cu.goto(B + "t/"); await cu.wait_for_selector(".mc"); ok("Home order" in await cu.inner_text("#tno") and "Free home delivery" in await cu.inner_text("#hero") and "Kitchen starts at 7:15 PM" in await cu.inner_text("#hero"), "घर का ऑर्डर-पेज")
         await cu.click('.mc[data-id="rs-paneer-butter-masala"] .ad'); await cu.click("#bar"); await cu.click("#send"); await cu.wait_for_timeout(200); ok(await cu.locator("#send").is_visible(), "नाम के बिना नहीं जाता")

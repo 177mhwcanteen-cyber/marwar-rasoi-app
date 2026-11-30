@@ -114,6 +114,35 @@ public final class Fs {
         }
     }
 
+    /** 📯 योजना-16: एक दस्तावेज़ (documents:batchGet = 1 पढ़ाई); mask = सिर्फ़ ये खाने। लौटाए fields — दस्तावेज़ न हो तो null */
+    static JSONObject get(Context c, String rel, String[] mask) throws Exception {
+        String t = token(c);
+        JSONObject b = new JSONObject().put("documents", new JSONArray().put(docPath(c, rel)));
+        if (mask != null) { JSONArray m = new JSONArray(); for (String x : mask) m.put(x); b.put("mask", new JSONObject().put("fieldPaths", m)); }
+        String s;
+        try {
+            s = post("https://firestore.googleapis.com/v1/projects/" + pid(c) + "/databases/(default)/documents:batchGet", b.toString(), "application/json", t);
+        } catch (Exception e) {
+            if (String.valueOf(e.getMessage()).contains("401")) forget();
+            throw e;
+        }
+        JSONArray a = new JSONArray(s);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject f = a.getJSONObject(i).optJSONObject("found");
+            if (f != null) { JSONObject fl = f.optJSONObject("fields"); return fl != null ? fl : new JSONObject(); }
+        }
+        return null;
+    }
+
+    /** लॉगिन की असली ईमेल — id token के अंदर से (नया पिन = <मोबाइल>.k@…; वेब का भेजा em पुराना हो तब भी सही) */
+    static String email(Context c) {
+        try {
+            String p = token(c).split("\\.")[1];
+            String js = new String(android.util.Base64.decode(p, android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP), "UTF-8");
+            return new JSONObject(js).optString("email", "").trim().toLowerCase();
+        } catch (Exception e) { return ""; }
+    }
+
     static String runQuery(Context c, String q) throws Exception {
         String t = token(c);
         try {

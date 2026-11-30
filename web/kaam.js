@@ -5,7 +5,15 @@
    कुछ मिटता नहीं। भूमिका `saathi` = रसोई से बाहर के साथी (कैलाश भाई जैसे) — उन्हें सिर्फ़ यही पन्ना दिखे। */
 const KM = { L: [], ts: 0, err: "", busy: false };
 const KANS = { done: ["✅", "हो गया"], gaya: ["🚗", "गया / कर रहे हैं"], nahi: ["❌", "नहीं हुआ"], note: ["💬", "स्थिति"] };
-const kmEm = () => AUTH.u && AUTH.u.ph ? mail(AUTH.u.ph) : "";
+/* 🔑 योजना-16: असली लॉगिन-ईमेल id token से — "🔁 नया पिन" वालों का पता <मोबाइल>.k@… होता है; mail(मोबाइल) उनके काम नहीं ढूँढ पाता था (नियम 403) */
+const kmEm = () => { try { const p = JSON.parse(atob(AUTH.u.idt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); if (p && p.email) return String(p.email).trim().toLowerCase() } catch (e) { } return AUTH.u && AUTH.u.ph ? mail(AUTH.u.ph) : "" };
+/* ⏫ योजना-16: APK की "ज़ोर की सीढ़ी" को बताओ कि साथी ने काम देख लिया / "हो गया" दबाया (चाबी = id + "~r" अगर विक्रम जी ने फिर खोला) */
+const kKey = k => k.id + (k.rej ? "~r" : "");
+function kNat(ids, done) { if (!ids || !ids.length) return; try { const P = NAT(); P && P.kSeen && P.kSeen({ ids, done: done ? ids : [] }).catch(() => 0) } catch (e) { } }
+/* 📯 योजना-16: डाक-घंटी — staff/{मेरा uid}.kv; विक्रम जी कुछ भी लिखें तो बदलता है। खुला ऐप पहले यही (1 पढ़ाई) देखे — न बदला हो और 5 मि से कम हुए = पूरी पढ़ाई नहीं */
+const KB = { v: null, full: 0 };
+async function kBellSkip() { if (DB.mode !== "fs" || !ME || !ME.uid) return false;
+  try { const d = await fsGet("staff", ME.uid), v = String((d || {}).kv || ""); if (KB.v !== null && v === KB.v && now() - KB.full < 300000) return true; KB.v = v; KB.full = now(); return false } catch (e) { return false } }
 const kmSent = () => LS.get("mr_tkans", {});
 const kmDay = s => { if (!s) return ""; const d = new Date(s + "T00:00"), t = new Date(today0()), n = Math.round((d - t) / 864e5);
   return n === 0 ? "आज" : n === 1 ? "कल" : n === -1 ? "कल था" : n < 0 ? (-n) + " दिन लेट" : d.toLocaleDateString("hi-IN", { day: "numeric", month: "short" }) };
@@ -62,9 +70,10 @@ async function kaamAns(id, ans, host) {
     if (note) doc.note = note.slice(0, 500);
     const S = kmSent(); S[id] = { ans, at, note: note || "" }; LS.set("mr_tkans", S); if (ans === "done") { k.st = "claim"; k.mt = at }
     if (DB.mode === "fs") qSend("tkr", rid, doc);
+    kNat([kKey(k)], ans === "done");
     toast(ans === "nahi" ? "ठीक है — विक्रम जी को पता चल गया, मिलकर हल करेंगे" : ans === "done" ? "✅ शाबाश! विक्रम जी की मुहर पर ⭐ पक्के" : KANS[ans][0] + " भेज दिया — विक्रम जी को दिखेगा"); if (ans === "done" && typeof burstStars === "function") burstStars(k.earn); kaamDraw(host) };
   if (ans === "nahi") return noteSheet("❌ क्या रुकावट है?", k.t, "जैसे: पार्टी फोन नहीं उठा रही / कल जाऊँगा", go, ["📵 पार्टी फ़ोन नहीं उठा रही", "🚪 पार्टी नहीं मिली", "📦 माल/सामान नहीं आया", "📅 कल कर दूँगा"]);
-  if (ans === "note") return noteSheet("💬 स्थिति लिखें", k.t, "क्या किया, कितना बाकी, कब तक", go);
+  if (ans === "note") return noteSheet("💬 स्थिति बताएँ", k.t, "क्या किया, कितना बाकी, कब तक", go, ["🚗 रास्ते में हूँ", "⏳ आधा काम हो गया", "📦 सामान का इंतज़ार", "📞 पार्टी से बात हो गई", "🕐 आज शाम तक हो जाएगा", "📅 कल तक हो जाएगा"]);
   go("");
 }
 function kaamDraw(host) { if (host && host.isConnected) host.innerHTML = ME && ME.role !== "owner" && typeof vDin === "function" ? vDin() : vKaam(); else if (ME && ME.role === "saathi") saathiDraw(); else if (typeof draw === "function") draw() }

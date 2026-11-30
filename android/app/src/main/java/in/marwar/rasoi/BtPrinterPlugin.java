@@ -512,6 +512,28 @@ public class BtPrinterPlugin extends Plugin {
         call.resolve();
     }
 
+    /** ⏫ योजना-16: वेब ने काम दिखा दिए ("मेरा दिन" खुला) या साथी ने जवाब दिया — {ids:[चाबी], done:[चाबी]} (चाबी = tkaam id + "~r" अगर फिर खोला)।
+     *  ids = देख लिया → ज़ोर की सीढ़ी रुके; done = "✅ हो गया" दबाया → विक्रम जी की मुहर तक गिनती/याद में नहीं। रसीद (tkr) वेब ख़ुद लिखता है। */
+    @PluginMethod
+    public void kSeen(PluginCall call) {
+        boolean ch = false;
+        try {
+            java.util.ArrayList<String> ids = new java.util.ArrayList<>(), dn = new java.util.ArrayList<>();
+            JSArray a = call.getArray("ids"), d = call.getArray("done");
+            if (a != null) for (int i = 0; i < a.length(); i++) ids.add(a.getString(i));
+            if (d != null) for (int i = 0; i < d.length(); i++) { dn.add(d.getString(i)); ids.add(d.getString(i)); }
+            ch = OrderRingService.kMark(getContext(), ids.toArray(new String[0]), false);
+            if (!dn.isEmpty()) ch = OrderRingService.kMark(getContext(), dn.toArray(new String[0]), true) || ch;
+            if (ch && OrderRingService.running) {
+                StringBuilder j = new StringBuilder(); for (String x : ids) { if (j.length() > 0) j.append(','); j.append(x); }
+                Intent it = new Intent(getContext(), OrderRingService.class).setAction(OrderRingService.A_KACK).putExtra("ids", j.toString()).putExtra("write", false);
+                androidx.core.content.ContextCompat.startForegroundService(getContext(), it);
+            }
+        } catch (Exception ignore) { }
+        JSObject o = new JSObject(); o.put("ok", true); o.put("ch", ch);
+        call.resolve(o);
+    }
+
     /** 🫧 योजना-9: साथी का बबल — {on} सहेजे; अनुमति न हो और ask हो तो सेटिंग खोले। लौटाए {on, can} */
     @PluginMethod
     public void bubble(PluginCall call) {

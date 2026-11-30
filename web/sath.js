@@ -60,7 +60,7 @@ function pinChange() {
 function saathiHome() {
   const tb = $("#tabs"); if (!tb.dataset.sa) { tb.dataset.sa = 1; tb.innerHTML = [["din", "🏠", "मेरा दिन"], ["take", "➕", "ऑर्डर लें"], ["haal", "⭐", "मेरा हाल"], ["more", "☰", "और"]].map(([t, i, l]) => `<button data-t="${t}"><span>${i}</span>${l}</button>`).join("") }
   tb.style.display = ""; if (!["din", "take", "haal", "more"].includes(TAB)) TAB = "din";
-  DIN.host = null; const pull = () => Promise.all([kaamLoad(true), dinLoad()]).then(() => { if (TAB === "din" && !$("#sheet.open") && !$("#sheet2") && !(document.activeElement && document.activeElement.id === "msgt")) { saathiDraw(); dinSeen() } }).catch(() => 0);
+  DIN.host = null; const pull = () => kBellSkip().then(skip => skip ? 0 : Promise.all([kaamLoad(true), dinLoad()])).then(() => { if (TAB === "din" && !$("#sheet.open") && !$("#sheet2") && !(document.activeElement && document.activeElement.id === "msgt")) { saathiDraw(); dinSeen() } }).catch(() => 0);
   pull(); clearInterval(KM.iv); KM.iv = setInterval(pull, 30000); flushOut();
   const pg = $("#pg"); if (!pg.dataset.km) { pg.dataset.km = 1; pg.addEventListener("click", e => { const x = e.target.closest("[data-tk]"); if (!x || !ME || ME.role !== "saathi") return; e.stopPropagation(); dinClick(x) }, true) }
   saathiDraw() }
@@ -81,8 +81,10 @@ function sMine() { const ids = LS.get("mr_my_orders", []).filter(x => x.ts > tod
 /* 📣 संदेश सबको (16-11): डायरेक्टर का "मैनेजर को संदेश" मैनेजर को घंटी (ऑर्डर-पुकार) + जुड़े हर और साथी को tmsg (fr d, उसका em) — उनके फ़ोन पर "💬 विक्रम जी" सूचना/टिक वैसे ही जैसे VBE से भेजे संदेश पर। मैनेजर को दो बार नहीं। लौटाता है कितनों को गया। */
 async function msgAll(t) {
   try { const at = now(), L = (await fsQuery({ from: [{ collectionId: "staff" }], limit: 100 })).filter(u => u.id !== ME.uid && (u.em || u.phone) && !["off", "pending", "manager", "owner"].includes(u.role)); let n = 0;
-    for (const u of L) { try { await fsSet("tmsg", "m" + at.toString(36) + "_" + u.id.slice(0, 8), { em: u.em || mail(u.phone), fr: "d", t: "📣 " + t, kid: "", at, by: "विक्रम जी" }); n++ } catch (e) {} }
-    return n } catch (e) { return 0 } }
+    for (const u of L) { try { await fsSet("tmsg", "m" + at.toString(36) + "_" + u.id.slice(0, 8), { em: u.em || mail(u.phone), fr: "d", t: "📣 " + t, kid: "", at, by: "विक्रम जी", d: kmToday() }); n++ } catch (e) {} }
+    kBump(L.map(u => u.id)); return n } catch (e) { return 0 } }
+/* 📯 योजना-16: डाक-घंटी बजाओ — साथी का APK हर मिनट सिर्फ़ staff/{uid}.kv पढ़ता है; बदला तो तभी पूरा पढ़ता है (मुफ़्त सीमा बचती) */
+const kBump = ids => Promise.all((ids || []).filter(Boolean).map(id => fs("PATCH", `/staff/${id}?updateMask.fieldPaths=kv&currentDocument.exists=true`, { fields: encF({ kv: now() }) }).catch(() => 0)));
 /* 🚨 योजना-9 (17-11, विक्रम जी): "मैनेजर को संदेश" जैसा ही — मैनेजर के अलावा किसी भी साथी को नाम दबाकर। साथी के फ़ोन पर सायरन (tmsg ring:true, to = नाम);
    वह "✅ देख लिया" न दबाए तो 3 मिनट बाद डायरेक्टर के फ़ोन पर अलार्म (APK ownWatch, tkh रसीद से)। मैनेजर = वैसी ही ऑर्डर-घंटी। */
 async function msgSheet() {
@@ -97,5 +99,6 @@ async function msgSheet() {
     const at = now(); let k = 0, m = 0;
     for (const u of L.filter(u => sel.has(u.id))) {
       if (u.role === "manager") { try { await DB.add({ kind: "call", call: "msg", type: "parcel", table: 0, by: ME.name, note: n }); m = 1 } catch (e) { } continue }
-      try { await fsSet("tmsg", "r" + at.toString(36) + "_" + u.id.slice(0, 8), { em: u.em || mail(u.phone), fr: "d", t: "🚨 " + n, kid: "", at, by: "विक्रम जी", ring: true, to: u.name || u.phone }); k++ } catch (e) { } }
+      try { await fsSet("tmsg", "r" + at.toString(36) + "_" + u.id.slice(0, 8), { em: u.em || mail(u.phone), fr: "d", t: "🚨 " + n, kid: "", at, by: "विक्रम जी", ring: true, to: u.name || u.phone, d: kmToday() }); k++ } catch (e) { } }
+    kBump(L.filter(u => sel.has(u.id)).map(u => u.id));
     closeSheet(); toast(k + m ? `🚨 गया ✔ — ${m ? "मैनेजर + " : ""}${k} साथी` : "नहीं गया — नेट देखें") } }
