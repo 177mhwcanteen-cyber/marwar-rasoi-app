@@ -191,7 +191,7 @@ const askName = () => new Promise(res => { const b = sheet(`<h3>👋 आपक�
   $(".scrim", b.parentNode).removeAttribute("data-x"); $(".sx", b).remove(); $("#nmo", b).onclick = () => { const n = $("#nm", b).value.trim(); if (n.length < 2) return $("#nme", b).textContent = "नाम लिखें"; LS.set("mr_name", n); closeSheet(); res(n) } });
 async function native() { const P = NAT(); if (!P || !AUTH.u || !ME) return;
   /* वाइस शेफ: ऑर्डर की घंटी नहीं, पर ⏰ रिमाइंडर हाँ (orders:false) — पुरानी APK orders/role नहीं समझती, तब पहले जैसा बंद */
-  try { await P.ringStart({ rt: AUTH.u.rt, key: FB.apiKey, pid: FB.projectId, every: 15, open: -1, close: -1, loud: true, wait: ME.role === "owner" ? (CFG.ownerWait || 180) : 0, name: ME.name, ask: true, role: ME.role, em: kmEm(), orders: ringKind() !== "none", rk: ringKind(), tone: LS.get("mr_tone", "t1"), ktone: "t3", kblink: +LS.get("mr_kblink", 30) }) } catch (e) { }
+  try { await P.ringStart({ rt: AUTH.u.rt, key: FB.apiKey, pid: FB.projectId, every: 15, open: -1, close: -1, loud: true, wait: ME.role === "owner" ? (CFG.ownerWait || 180) : 0, late: ME.role === "waiter" ? 90 : 0, name: ME.name, ask: true, role: ME.role, em: kmEm(), orders: ringKind() !== "none", rk: ringKind(), tone: LS.get("mr_tone", "t1"), ktone: "t3", kblink: +LS.get("mr_kblink", 30) }) } catch (e) { }
   try { if (ME.role !== "owner") await P.trackStart({ name: ME.name }) } catch (e) { }
   setTimeout(() => phoneSetup(true).catch(() => 0), 2500); /* 📲 कुछ इजाज़त बंद हो तो दिन में एक बार तैयारी-शीट */ }
 function logout() { const P = NAT(); try { P && P.ringStop(); P && P.authClear() } catch (e) { } AUTH.out(); ME = null; LS.set("mr_me", null); closeSheet(); boot() }

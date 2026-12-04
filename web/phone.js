@@ -18,3 +18,17 @@ async function devSheet() { const b = sheet(`<h3>📱 टीम के फोन
   $("#dvl", b).outerHTML = `<div id="dvl"><p class="hint">हर फोन (नई APK) 10 मिनट में अपना हाल भेजता है। 30 मिनट से पुराना = फोन बंद / नेट बंद / ऐप हटाया। लाल ❌ = वह इजाज़त बंद — उस साथी के फोन में ☰ और → 📲 फोन की तैयारी खुलवाएँ।</p>
   ${L.map(d => { const old = now() - d.ts > 30 * 60000, bad = permNeed(d.role).filter(p => d[p[0]] === false); return `<div class="oc ${old || bad.length ? "late" : ""}" style="--sc:${old ? "#dc2626" : bad.length ? "#b45309" : "#15803d"}"><div class="r1"><span class="w">${E(d.name || "?")} <small>${E(roleHi(d.role || ""))}</small></span><span class="t">${old ? "🔴 " : "🟢 "}${ago(d.ts)}</span></div>
     <div class="chips" style="flex-wrap:wrap;margin-top:4px">${permNeed(d.role).map(p => `<span class="${d[p[0]] === false ? "bad" : ""}">${p[1]} ${d[p[0]] === false ? "❌" : "✅"}</span>`).join("")}${d.bl >= 0 ? `<span>🔋 ${d.bl}%</span>` : ""}${d.track === false && d.role !== "owner" ? `<span class="bad">🗺️ लोकेशन नहीं जा रही</span>` : ""}${d.kun > 0 ? `<span class="${d.kul >= 2 ? "bad" : ""}">👀 ${d.kun} काम बिना देखे${d.kul >= 2 ? " · 🔔 अलार्म बज चुका" : d.kul === 1 ? " · तेज़ धुन बजी" : ""}</span>` : d.kn > 0 ? `<span>📋 ${d.kn} खुले · 👁 सब देखे</span>` : ""}<span class="${d.ver ? "" : "bad"}">📦 ${d.ver ? "APK " + E(d.ver) : "पुराना APK — नया डालें"}</span></div><div class="who">${E(d.model || "")}</div></div>` }).join("") || `<div class="empty">अभी किसी फोन ने हाल नहीं भेजा — नई APK डालकर लॉगिन करें</div>`}</div>` }
+/* 🩺 योजना-18 चरण 2 (#23 #25 #26, विक्रम जी: "सौंपते ही उसके फ़ोन पर सायरन के साथ"): साथी/मैनेजर/वेटर के खुले ऐप में ऊपर लाल पट्टी जब तक
+   (क) पुरानी APK (निजी वॉकी/पक्की धुन वाली नहीं) · (ख) सूचना बंद · (ग) बैटरी-बचत चालू · (घ) ब्राउज़र में खुला (APK नहीं) — तब तक घंटी पक्की नहीं। दबाओ = ठीक करो। */
+const APK_URL = "https://github.com/177mhwcanteen-cyber/marwar-rasoi-app/releases/latest/download/marwar-rasoi.apk";
+async function healthBar() { if (!ME || ME.role === "owner" || ME.role === "pending" || ME.role === "off" || DB.mode === "local") return hbSet("");
+  const P = NAT(); if (!P) return hbSet("📲 यह ऐप वेब में खुला है — घंटी नहीं बजेगी। VBE मारवाड़ APK डालें", "apk");
+  if (!P.voice) return hbSet("⬆️ पुरानी APK — नई डालें, वरना काम/संदेश की घंटी पूरी नहीं बजेगी", "apk");
+  let S = null; try { S = await P.permAll() } catch (e) { } if (!S) return hbSet("");
+  const m = []; if (!S.notif) m.push("🔔 सूचना बंद"); if (!S.batt) m.push("🔋 बैटरी-बचत चालू"); if (S.fsi === false) m.push("📱 पूरी स्क्रीन बंद");
+  hbSet(m.length ? "⚠ घंटी नहीं बजेगी: " + m.join(" · ") + " — दबाकर ठीक करें" : "", "fix") }
+function hbSet(t, k) { let el = document.getElementById("hbar"); if (!t) { if (el) el.remove(); return }
+  if (!el) { el = document.createElement("button"); el.id = "hbar"; el.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 70px);z-index:16;border:0;border-radius:12px;padding:10px 12px;background:#b91c1c;color:#fff;font:inherit;font-weight:700;font-size:14px;box-shadow:0 6px 18px #b91c1c55;text-align:left"; document.body.appendChild(el) }
+  el.textContent = t; el.onclick = () => k === "apk" ? (location.href = APK_URL) : phoneSetup(false) }
+setInterval(() => healthBar().catch(() => 0), 60000); setTimeout(() => healthBar().catch(() => 0), 6000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => healthBar().catch(() => 0), 1200) });

@@ -448,6 +448,7 @@ public class BtPrinterPlugin extends Plugin {
         e.putString("pid", call.getString("pid", ""));
         e.putInt("every", call.getInt("every", 20));
         e.putInt("wait", call.getInt("wait", 0)); // मालिक: इतने सेकंड बाद ही घंटी
+        e.putInt("late", call.getInt("late", 0)); // 🔔 योजना-18: वेटर = मैनेजर इतने सेकंड में न उठाए तो ऑनलाइन/नए ऑर्डर पर भी घंटी
         e.putInt("open", call.getInt("open", -1));
         e.putInt("close", call.getInt("close", -1));
         e.putBoolean("loud", call.getBoolean("loud", true));
