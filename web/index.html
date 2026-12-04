@@ -177,9 +177,13 @@ function fsLogin(msg) {
 function dirLogin(msg) {
   const b = sheet(`<div class="lg"><img src="icon.png" alt=""><h3>🎩 डायरेक्टर लॉगिन</h3><p>अपनी ईमेल और पासवर्ड डालें। पहली बार: ईमेल पर पुष्टि का लिंक आएगा — उसे दबाकर यहीं दोबारा लॉगिन करें।</p></div>
   <input class="in big" id="de" type="email" autocomplete="username" placeholder="ईमेल" value="${E(LS.get("mr_dmail", CFG.dirMail || ""))}"><input class="in big" id="dk" type="password" autocomplete="current-password" placeholder="पासवर्ड (कम से कम 6 अक्षर)">
-  <div class="err" id="derr">${msg ? E(msg) : ""}</div><button class="btn big" id="dgo">लॉगिन ›</button><button class="btn gh sm" id="dbk" style="width:100%;margin-top:8px">‹ मोबाइल नंबर से</button>`);
+  <div class="err" id="derr">${msg ? E(msg) : ""}</div><button class="btn big" id="dgo">लॉगिन ›</button><button class="btn gh sm" id="dfg" style="width:100%;margin-top:8px">🔑 पासवर्ड भूल गए? ईमेल पर नया बनाने का लिंक</button><button class="btn gh sm" id="dbk" style="width:100%;margin-top:8px">‹ मोबाइल नंबर + पिन से (9509553600)</button>`);
   $(".scrim", b.parentNode).removeAttribute("data-x"); $(".sx", b).remove(); $("#dbk", b).onclick = () => fsLogin();
   const er = t => $("#derr", b).textContent = t;
+  /* योजना-22: पासवर्ड भूले तो Firebase का "नया पासवर्ड" लिंक ईमेल पर (पासवर्ड कहीं सहेजा नहीं जाता) */
+  $("#dfg", b).onclick = async () => { const em = $("#de", b).value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(em)) return er("पहले ऊपर सही ईमेल लिखें");
+    try { const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FB.apiKey}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestType: "PASSWORD_RESET", email: em }) }); if (!r.ok) throw 0;
+      er("📧 " + em + " पर नया पासवर्ड बनाने का लिंक भेजा — ईमेल (Spam भी) खोलकर नया पासवर्ड बनाएँ, फिर यहीं लॉगिन करें।") } catch (e) { er("लिंक नहीं गया — नेट देखें, या मोबाइल नंबर + पिन से लॉगिन करें") } };
   $("#dgo", b).onclick = async () => { const em = $("#de", b).value.trim().toLowerCase(), pw = $("#dk", b).value, bt = $("#dgo", b);
     if (!/^\S+@\S+\.\S+$/.test(em)) return er("सही ईमेल लिखें"); if (pw.length < 6) return er("पासवर्ड कम से कम 6 अक्षर"); bt.disabled = true; bt.textContent = "⏳ रुकिए…"; er(""); LS.set("mr_dmail", em);
     try { try { await AUTH.signIn(em, pw) } catch (e) { if (!/INVALID|NOT_FOUND/.test(e.message)) throw e; try { await AUTH.signUp(em, pw) } catch (e2) { if (/EMAIL_EXISTS/.test(e2.message)) throw new Error("WRONGPIN"); throw e2 } }
