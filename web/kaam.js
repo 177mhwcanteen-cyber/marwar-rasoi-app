@@ -42,13 +42,14 @@ function kmCard(k, ro) {
    ${ro ? "" : `<div class="tk0">📋 ${done ? "आपका काम" : "आपको करना है"} · <b>विक्रम जी</b> ने दिया${typeof ageText === "function" && ageText(k) ? " · " + ageText(k) : ""}</div>`}
    <div class="tk1"><b>${k.urgent ? "🚨 " : ""}${E(k.t)}</b><span class="${late ? "red" : ""}">${k.due ? (late ? "⏰ " : "📅 ") + E(kmDay(k.due)) : ""}${k.time ? " · " + E(k.time) : ""}</span></div>
    ${!ro && !done && k.earn ? `<div class="tk2"><span class="earn">⭐ ${k.earn} स्टार मिलेंगे — जल्दी करें, समय पर = ज़्यादा</span></div>` : ""}
-   ${k.x && k.x !== k.t ? `<small>${E(String(k.x).slice(0, 220))}</small>` : ""}
+   ${k.x && k.x !== k.t ? (String(k.x).length > 180 ? `<details class="tkx"><summary>${E(String(k.x).slice(0, 160))}… <b>पूरा पढ़ें</b></summary><div>${E(k.x).replace(/\n/g, "<br>")}</div></details>` : `<small>${E(k.x).replace(/\n/g, "<br>")}</small>`) : ""}
    ${(k.steps || []).length ? (() => { const n = k.steps.filter(x => x.ok).length, pc = Math.round(n * 100 / k.steps.length); return `<div class="kst"><div class="kstb"><i style="width:${pc}%"></i></div><small>☑ ${n}/${k.steps.length} कदम · ${k.steps.map(x => (x.ok ? "✅ " : "⬜ ") + E(x.t)).join("  ")}</small></div>` })() : ""}
    <div class="chips">${k.every ? `<span>🔁 ${({ d: "हर दिन", w: "हर हफ़्ते", m: "हर महीने" })[k.every] || ""}</span>` : ""}${k.unit ? `<span>🏢 ${E(k.unit)}</span>` : ""}${k.party ? `<span>👤 ${E(k.party)}</span>` : ""}${ro ? `<span>🙋 ${E(k.who || "")}</span>` : ""}</div>
    ${k.rej && k.st === "open" ? `<div class="tkrej">↺ विक्रम जी: अभी पूरा नहीं माना — फिर देखिए</div>` : ""}
    ${k.st === "claim" ? `<div class="tksent">✅ आपने "हो गया" भेजा — विक्रम जी की मुहर बाकी</div>` : k.st === "done" ? `<div class="tksent">✅ पूरा</div>` : s && s.at > (k.mt || 0) - 5000 ? `<div class="tksent">${KANS[s.ans][0]} भेजा: ${KANS[s.ans][1]} · ${hm(s.at)}${s.note ? " — " + E(s.note) : ""}</div>` : ""}
    ${ro || done ? "" : s && s.ans === "gaya" && s.at > (k.mt || 0) - 5000 ? `<div class="tkb tkb2"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ काम पूरा हो गया</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं हुआ</button></div><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें</button>`
      : `<div class="tkb"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ हो गया</button><button class="btn" data-tk="gaya" data-id="${E(k.id)}">🚗 जा रहा हूँ</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं</button></div><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें (क्या किया, कितना बाकी)</button>`}
+   ${ro || done ? "" : `<button class="lnk ask" data-tk="ask" data-id="${E(k.id)}">❓ इस काम के बारे में विक्रम जी से पूछें</button>`}
    ${ph && !ro ? `<div class="tkc"><a class="btn gh sm" href="tel:${ph}">📞 ${E(k.party || ph)}</a><a class="btn gh sm" href="https://wa.me/91${ph}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ""}</div>`;
 }
 /* पूरा पन्ना: साथी = अपने खुले काम (ज़रूरी/लेट ऊपर) + पूरे हुए मोड़कर; डायरेक्टर = हर साथी के कितने खुले, नाम दबाओ तो सूची (सिर्फ़ देखना — बदलाव VBE में) */
@@ -77,6 +78,10 @@ async function kaamAns(id, ans, host) {
     if (DB.mode === "fs") qSend("tkr", rid, doc);
     kNat([kKey(k)], ans === "done");
     toast(ans === "nahi" ? "ठीक है — विक्रम जी को पता चल गया, मिलकर हल करेंगे" : ans === "done" ? "✅ शाबाश! विक्रम जी की मुहर पर ⭐ पक्के" : KANS[ans][0] + " भेज दिया — विक्रम जी को दिखेगा"); if (ans === "done" && typeof burstStars === "function") burstStars(k.earn); kaamDraw(host) };
+  /* ❓ योजना-19 (विक्रम जी: "उस काम को लेकर वो मेरे से कुछ पूछ भी सकें, ताकि कॉल न करना पड़े"): tmsg fr s + kid → VBE में उसी काम के साथ */
+  if (ans === "ask") return noteSheet("❓ विक्रम जी से पूछें", k.t, "जैसे: पार्टी का नंबर क्या है? / कितने नग लाने हैं?", q => { const at = now(), doc = { em: kmEm(), fr: "s", t: "❓ " + String(k.t).slice(0, 80) + " — " + q, kid: String(k.id).slice(0, 80), at, by: ME.name };
+    if (typeof DIN !== "undefined" && DIN.M) DIN.M.push(Object.assign({ id: "loc" + at }, doc)); if (DB.mode === "fs") qSend("tmsg", "s" + at.toString(36) + Math.random().toString(36).slice(2, 6), doc); toast("❓ विक्रम जी को पूछ लिया — जवाब यहीं 💬 में आएगा"); kaamDraw(host) },
+    ["📞 पार्टी का नंबर चाहिए", "📍 जगह/यूनिट साफ़ बताएँ", "🔢 कितना/कितने नग?", "💰 पैसे कौन देगा?", "📅 कब तक करना है?"]);
   if (ans === "nahi") return noteSheet("❌ क्या रुकावट है?", k.t, "जैसे: पार्टी फोन नहीं उठा रही / कल जाऊँगा", go, ["📵 पार्टी फ़ोन नहीं उठा रही", "🚪 पार्टी नहीं मिली", "📦 माल/सामान नहीं आया", "📅 कल कर दूँगा"]);
   if (ans === "note") return noteSheet("💬 स्थिति बताएँ", k.t, "क्या किया, कितना बाकी, कब तक", go, ["🚗 रास्ते में हूँ", "⏳ आधा काम हो गया", "📦 सामान का इंतज़ार", "📞 पार्टी से बात हो गई", "🕐 आज शाम तक हो जाएगा", "📅 कल तक हो जाएगा"]);
   go("");
@@ -96,6 +101,7 @@ async function kaamSheet() {
 .tk small{display:block;color:#475569;margin:3px 0}.tk .chips{margin:4px 0}
 .tkb{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;margin-top:8px}.tkb .btn{padding:10px 4px;font-size:14px}
 .tkc{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.tkrej{background:#fee2e2;color:#991b1b;border-radius:8px;padding:5px 8px;margin-top:6px;font-weight:700;font-size:13px}
+.tkx{margin:4px 0;font-size:13px;color:#475569}.tkx summary{cursor:pointer}.tkx summary b{color:#b45309}.tkx div{margin-top:4px;line-height:1.5}.lnk.ask{color:#7c3aed}
 .tksent{background:#ecfdf5;color:#166534;border-radius:8px;padding:5px 8px;margin-top:6px;font-size:13px}
 .tkg{background:#fff;border-radius:12px;margin:8px 0;padding:6px 10px}.tkg summary{display:flex;justify-content:space-between;padding:6px 0;cursor:pointer}.tkg summary span{color:#64748b}
 .tkstrip{display:block;width:100%;text-align:left;border:0;border-radius:12px;padding:9px 12px;margin:0 0 8px;background:#fef3c7;color:#7c2d12;font:inherit;font-weight:700}.tkstrip.red{background:#fee2e2;color:#991b1b}`;
