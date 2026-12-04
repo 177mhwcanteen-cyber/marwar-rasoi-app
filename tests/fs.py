@@ -112,6 +112,12 @@ async def main():
         await kb.fill("#kmn", "कपिल जी शहर से बाहर"); await kb.click("#kmo"); await kb.wait_for_selector(".tksent"); await kb.wait_for_timeout(400); R = [f for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "em") == KB and sv(f, "ans") != "seen"]
         ok(len(R) == 1 and sv(R[0], "ans") == "nahi" and "शहर से बाहर" in sv(R[0], "note"), "कैलाश भाई का 'नहीं' + कारण"); await kb.screenshot(path=SH + "/rasoi-kaam-saathi.png")
         ok(any(sv(f, "ans") == "seen" and sv(f, "kid") == "k2" for k, f in DOCS.items() if k.startswith("tkr/")), "👁 देखा अपने-आप गया")
+        # योजना-21: ग्रुप-वार, नया ऊपर, छाँटने की चिप्स
+        await ow.evaluate(f"""Promise.all([fsSet('tkaam','k3',{{em:'{KB}',who:'कैलाश भाई',t:'बाज़ार से तार लाना',grp:'🛒 मार्केट',gc:'#2563eb',st:'open',sent:Date.now()-5000,mt:Date.now()}}),fsSet('tkaam','k4',{{em:'{KB}',who:'कैलाश भाई',t:'जालीपा में बोर्ड',grp:'📍 जालीपा',gc:'#16a34a',st:'open',sent:Date.now(),tm:true,mt:Date.now()}})])""")
+        await kb.evaluate("kaamLoad(true).then(()=>kaamDraw(null))"); await kb.wait_for_selector(".kgh"); hs = await kb.eval_on_selector_all(".kgh b", "e=>e.map(x=>x.textContent)")
+        ok(hs[:2] == ["📍 जालीपा", "🛒 मार्केट"], "ग्रुप-वार, सबसे नया ऊपर: " + str(hs))
+        await kb.click('[data-kf="g:🛒 मार्केट"]'); await kb.wait_for_timeout(200); t = await kb.inner_text("#pg"); ok("बाज़ार से तार" in t and "जालीपा में बोर्ड" not in t, "मार्केट की चिप")
+        await kb.screenshot(path=SH + "/rasoi-kaam-groups.png"); await kb.click('[data-kf="all"]')
         # चरण C: आज की विज़िट ऊपर, संदेश, पहुँचा/मिला, ऑफ़लाइन कतार
         TD = await kb.evaluate("kmToday()")
         await ow.evaluate(f"""Promise.all([fsSet('tvisit','{TD}_9414000000',{{em:'{KB}',day:'{TD}',n:'कैलाश भाई',v:[{{u:'74 Armd Regt',time:'10:30',meet:[{{n:'Maj Singh',ph:'9876511111'}}],ids:['k2'],note:'चेक लेना'}},{{u:'Station HQ',meet:[]}}],mt:Date.now()}}),
@@ -164,7 +170,7 @@ async def main():
         await kb.evaluate("""window.__ks=[];window.Capacitor={isNativePlatform:()=>true,Plugins:{BtPrinter:new Proxy({},{get:(t,k)=>k==='kSeen'?(o=>{window.__ks.push(o);return Promise.resolve({ok:true})}):(()=>Promise.resolve({perm:true,gps:true,ok:true,on:true}))})}}""")
         await kb.evaluate("dinSeen()"); ks = await kb.evaluate("window.__ks")
         ok(len(ks) >= 1 and "k2" in (ks[-1].get("ids") or []), "⏫ मेरा दिन खुला → APK को kSeen: " + str(ks)[:120])
-        await kb.click('[data-tk="note"]'); await kb.wait_for_selector('.qr [data-q]'); n = await kb.locator('.qr [data-q]').count(); await kb.screenshot(path=SH + "/rasoi-sthiti.png")
+        await kb.click('[data-tk="note"][data-id="k2"]'); await kb.wait_for_selector('.qr [data-q]'); n = await kb.locator('.qr [data-q]').count(); await kb.screenshot(path=SH + "/rasoi-sthiti.png")
         await kb.locator('.qr [data-q]:has-text("आधा काम")').click(); await kb.wait_for_timeout(900)
         ok(n >= 5 and any(k.startswith("tkr/") and "आधा काम हो गया" in (sv(v, "note") or "") for k, v in DOCS.items()), "💬 स्थिति एक दबाव में (" + str(n) + " बटन)")
         ks = await kb.evaluate("window.__ks"); ok(sum(1 for x in ks if "k2" in (x.get("ids") or [])) >= 2 and not any(x.get("done") for x in ks), "जवाब पर भी kSeen (done नहीं)")

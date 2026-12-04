@@ -44,7 +44,7 @@ function kmCard(k, ro) {
   const age = typeof ageText === "function" ? ageText(k) : "";
   const row = (i, t, extra) => `<div class="tki"><i>${i}</i><span>${t}</span>${extra || ""}</div>`;
   const pty = k.party || (ph ? ph : "");
-  return `<div class="tk ${k.urgent ? "urg" : ""} ${late ? "late" : ""} ${done ? "dn" : ""} ${fr ? "fl" : ""}">
+  return `<div class="tk ${k.urgent ? "urg" : ""} ${late ? "late" : ""} ${done ? "dn" : ""} ${fr ? "fl" : ""}"${k.gc ? ` style="--gc:${E(k.gc)}"` : ""}>
    <div class="tkh"><span class="tkst ${st[0]}">${st[1]}</span>${k.no ? `<span class="tkno">#${E(k.no)}</span>` : ""}<span class="tkby">${ro ? "🙋 " + E(k.who || "") : (done ? "आपका काम" : "आपको करना है") + " · <b>विक्रम जी</b>"}${age && !ro ? " · " + age : ""}</span></div>
    <div class="tk1"><b>${k.urgent ? "🚨 " : ""}${E(k.t)}</b></div>
    ${dl ? `<div class="tkd ${late ? "red" : ""}">${E(dl)}</div>` : ""}
@@ -70,7 +70,18 @@ function vKaam() {
     return `<div class="h">📋 हमारी टीम के काम</div>${head}${err}<p class="hint">काम VBE मैनेजर में जोड़ें/सौंपें — यहाँ हर साथी का हाल।</p>
     ${Object.keys(by).sort((a, b) => by[b].length - by[a].length).map(n => `<details class="tkg"><summary><b>${E(n)}</b><span>${by[n].length} खुले${by[n].some(k => k.urgent) ? " · 🚨 " + by[n].filter(k => k.urgent).length : ""}</span></summary>${by[n].map(k => kmCard(k, true)).join("")}</details>`).join("") || `<div class="empty">अभी किसी के पास खुला काम नहीं</div>`}`;
   }
-  return `<div class="h">📋 हमारी टीम के काम</div>${head}${err}${op.map(k => kmCard(k)).join("") || `<div class="empty">🎉 अभी आपके पास कोई खुला काम नहीं</div>`}
+  /* योजना-21: विक्रम जी जैसा — सबसे नया ऊपर, ग्रुप-वार (🛒 मार्केट, 📍 जालीपा…), ऊपर छाँटने की चिप्स (याद रहती है) */
+  const when = k => k.sent || k.at || 0, fresh = k => now() - when(k) < 864e5;
+  const G = {}; op.forEach(k => { const g = k.grp || "📋 बाकी काम"; (G[g] = G[g] || { c: k.gc || "#b45309", L: [] }).L.push(k) });
+  const F = [["all", "सब", () => true], ["new", "🆕 नए", fresh], ["urg", "🚨 ज़रूरी", k => k.urgent], ["late", "⏰ लेट", kmLate], ["tm", "🔔 याद/समय वाले", k => k.tm || k.time], ["today", "📅 आज", k => k.due === kmToday()]]
+    .concat(Object.keys(G).map(g => ["g:" + g, g, k => (k.grp || "📋 बाकी काम") === g]));
+  let fk = LS.get("mr_kf", "all"); if (!F.some(f => f[0] === fk)) fk = "all";
+  const ff = F.find(f => f[0] === fk)[2], vis = op.filter(ff).sort((a, b) => when(b) - when(a));
+  const VG = {}; vis.forEach(k => { const g = k.grp || "📋 बाकी काम"; (VG[g] = VG[g] || []).push(k) });
+  const gOrd = Object.keys(VG).sort((a, b) => when(VG[b][0]) - when(VG[a][0]));
+  const chips = `<div class="kfc">${F.map(f => { const n = op.filter(f[2]).length; return f[0] !== "all" && !n ? "" : `<button class="${f[0] === fk ? "on" : ""}" data-kf="${E(f[0])}" ${f[0].startsWith("g:") ? `style="--gc:${E((G[f[1]] || {}).c || "#b45309")}"` : ""}>${E(f[1])} <i>${n}</i></button>` }).join("")}</div>`;
+  return `<div class="h">📋 हमारी टीम के काम</div>${head}${err}${op.length ? chips : ""}
+   ${gOrd.map(g => `<div class="kgh" style="--gc:${E((G[g] || {}).c || "#b45309")}"><b>${E(g)}</b><span>${VG[g].length}</span></div>${VG[g].map(k => kmCard(k)).join("")}`).join("") || (op.length ? `<div class="empty">इस छँटाई में कोई काम नहीं — "सब" दबाएँ</div>` : `<div class="empty">🎉 अभी आपके पास कोई खुला काम नहीं</div>`)}
    ${dn.length ? `<details class="tkg"><summary><b>✅ पूरे हुए</b><span>${dn.length}</span></summary>${dn.map(k => kmCard(k)).join("")}</details>` : ""}
    <button class="btn gh" data-tk="ref">🔄 ताज़ा करें</button>`;
 }
@@ -99,9 +110,14 @@ async function kaamSheet() {
   await kaamLoad(true); if (ME.role !== "owner") await dinLoad(); kaamDraw(host); if (ME.role !== "owner") dinSeen(); DIN.host = host;
   b.addEventListener("click", e => { const x = e.target.closest("[data-tk]"); if (!x) return; if (x.dataset.tk === "ref") return Promise.all([kaamLoad(true), dinLoad()]).then(() => kaamDraw(host)); if (["msend", "vz"].includes(x.dataset.tk)) return dinClick(x); kaamAns(x.dataset.id, x.dataset.tk, host) });
 }
+document.addEventListener("click", e => { const x = e.target.closest("[data-kf]"); if (!x) return; e.stopPropagation(); LS.set("mr_kf", x.dataset.kf); kaamDraw(typeof DIN !== "undefined" ? DIN.host : null) }, true);
 (() => { const st = document.createElement("style"); st.textContent = `
+.kfc{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;margin:4px -2px 2px;scrollbar-width:none}.kfc::-webkit-scrollbar{display:none}
+.kfc button{flex:none;border:0;border-radius:99px;padding:7px 12px;background:#fff;box-shadow:0 1px 3px rgba(60,30,5,.1);font:inherit;font-size:13px;font-weight:700;color:#44403c;border-left:4px solid var(--gc,transparent)}
+.kfc button i{font-style:normal;font-weight:800;color:#7a1c1c;margin-left:2px}.kfc button.on{background:#2a1a10;color:#fbe7b6}.kfc button.on i{color:#f8dc93}
+.kgh{display:flex;align-items:center;gap:8px;margin:14px 2px 2px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--gc) 12%,#fff);border-left:5px solid var(--gc)}.kgh b{font-size:14.5px;color:#292524}.kgh span{margin-left:auto;font-weight:800;color:var(--gc)}
 .tk{position:relative;background:#fff;border-radius:18px;padding:12px 14px 12px 16px;margin:10px 0;box-shadow:0 1px 2px rgba(60,30,5,.05),0 6px 18px rgba(60,30,5,.07);overflow:hidden}
-.tk::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#b45309}.tk.urg::before,.tk.late::before{background:#b91c1c}.tk.dn::before{background:#15803d}.tk.dn{opacity:.8}
+.tk::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--gc,#b45309)}.tk.urg::before,.tk.late::before{background:#b91c1c}.tk.dn::before{background:#15803d}.tk.dn{opacity:.8}
 .tkh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}.tkst{font-size:12px;font-weight:800;border-radius:99px;padding:2px 9px;background:#fef3c7;color:#7c2d12}
 .tkst.rd{background:#fee2e2;color:#991b1b}.tkst.ok{background:#dcfce7;color:#166534}.tkst.wt{background:#e0e7ff;color:#3730a3}.tkst.nw{background:#7a1c1c;color:#f8dc93}
 .tkno{font-size:12px;font-weight:800;color:#7a1c1c;background:#fff7ed;border-radius:6px;padding:1px 6px;font-variant-numeric:tabular-nums}.tkby{font-size:12px;color:#6b6258;margin-left:auto;text-align:right}

@@ -47,7 +47,7 @@ GX.flush = async () => {
 GX.bar = () => { if (!document.body) return; let e = document.getElementById("gxbar");
   const show = GX.on() && (GX.bad || GX.q.length);
   if (!show) { if (e) e.remove(); return }
-  if (!e) { e = document.createElement("button"); e.id = "gxbar"; e.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9998;background:#b91c1c;color:#fff;border:0;padding:7px 10px;font:700 13px/1.3 inherit;text-align:center"; e.onclick = () => GX.ask(1); document.body.appendChild(e) }
+  if (!e) { e = document.createElement("button"); e.id = "gxbar"; e.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9998;background:#b91c1c;color:#fff;border:0;padding:calc(env(safe-area-inset-top,0px) + 7px) 10px 7px;font:700 13px/1.3 inherit;text-align:center"; e.onclick = () => GX.ask(1); document.body.appendChild(e) }
   e.textContent = "📍 लोकेशन बंद है — " + GX.q.length + " एंट्री बिना जगह · विक्रम जी को दिख रहा है · चालू करें ›" };
 GX.ask = force => { GX.bar(); if (!force && GX.asked && now() - GX.asked < 3 * 60000) return; GX.asked = now();
   if (document.getElementById("gxask")) return;
