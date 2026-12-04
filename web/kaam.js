@@ -36,21 +36,27 @@ async function kaamLoad(force) {
 }
 /* एक काम का कार्ड — बड़े बटन, कॉल/WhatsApp, विक्रम जी का "↺ फिर देखें" लाल पट्टी में */
 function kmCard(k, ro) {
-  const s = kmSent()[k.id], ph = String(k.ph || "").split(/[ ,]+/).filter(x => /^\d{10}$/.test(x))[0], late = kmLate(k), done = k.st === "done" || k.st === "claim";
+  const s = kmSent()[k.id], phs = String(k.ph || "").split(/[ ,]+/).filter(x => /^\d{10}$/.test(x)), ph = phs[0], late = kmLate(k), done = k.st === "done" || k.st === "claim";
   const fr = typeof isFresh === "function" && isFresh("k" + k.id + (k.rej ? "r" : ""));
+  /* योजना-20: Swiggy/Blinkit जैसा साफ़ कार्ड — ऊपर हालत की पट्टी, बड़ा शीर्षक, समय-सीमा अलग, जानकारी की पंक्तियाँ, नीचे बड़े बटन */
+  const st = k.st === "done" ? ["ok", "✅ पूरा"] : k.st === "claim" ? ["wt", "⏳ मुहर बाकी"] : k.rej ? ["rd", "↺ फिर देखें"] : late ? ["rd", "⏰ लेट"] : k.urgent ? ["rd", "🚨 ज़रूरी"] : fr ? ["nw", "🆕 नया"] : ["op", "📋 खुला"];
+  const dd = k.due ? kmDay(k.due) : "", dl = dd ? (late ? "⏰ " + dd : "📅 " + dd + (k.time ? " · " + k.time + " तक" : "")) : k.time ? "🕘 " + k.time : "";
+  const age = typeof ageText === "function" ? ageText(k) : "";
+  const row = (i, t, extra) => `<div class="tki"><i>${i}</i><span>${t}</span>${extra || ""}</div>`;
+  const pty = k.party || (ph ? ph : "");
   return `<div class="tk ${k.urgent ? "urg" : ""} ${late ? "late" : ""} ${done ? "dn" : ""} ${fr ? "fl" : ""}">
-   ${ro ? "" : `<div class="tk0">📋 ${done ? "आपका काम" : "आपको करना है"} · <b>विक्रम जी</b> ने दिया${typeof ageText === "function" && ageText(k) ? " · " + ageText(k) : ""}</div>`}
-   <div class="tk1"><b>${k.urgent ? "🚨 " : ""}${E(k.t)}</b><span class="${late ? "red" : ""}">${k.due ? (late ? "⏰ " : "📅 ") + E(kmDay(k.due)) : ""}${k.time ? " · " + E(k.time) : ""}</span></div>
-   ${!ro && !done && k.earn ? `<div class="tk2"><span class="earn">⭐ ${k.earn} स्टार मिलेंगे — जल्दी करें, समय पर = ज़्यादा</span></div>` : ""}
-   ${k.x && k.x !== k.t ? (String(k.x).length > 180 ? `<details class="tkx"><summary>${E(String(k.x).slice(0, 160))}… <b>पूरा पढ़ें</b></summary><div>${E(k.x).replace(/\n/g, "<br>")}</div></details>` : `<small>${E(k.x).replace(/\n/g, "<br>")}</small>`) : ""}
+   <div class="tkh"><span class="tkst ${st[0]}">${st[1]}</span>${k.no ? `<span class="tkno">#${E(k.no)}</span>` : ""}<span class="tkby">${ro ? "🙋 " + E(k.who || "") : (done ? "आपका काम" : "आपको करना है") + " · <b>विक्रम जी</b>"}${age && !ro ? " · " + age : ""}</span></div>
+   <div class="tk1"><b>${k.urgent ? "🚨 " : ""}${E(k.t)}</b></div>
+   ${dl ? `<div class="tkd ${late ? "red" : ""}">${E(dl)}</div>` : ""}
+   ${!ro && !done && k.earn ? `<div class="tk2"><span class="earn">⭐ ${k.earn} स्टार — समय पर करें तो ज़्यादा</span></div>` : ""}
+   ${k.x && k.x !== k.t ? (String(k.x).length > 180 ? `<details class="tkx"><summary>${E(String(k.x).slice(0, 160))}… <b>पूरा पढ़ें</b></summary><div>${E(k.x).replace(/\n/g, "<br>")}</div></details>` : `<div class="tkx">${E(k.x).replace(/\n/g, "<br>")}</div>`) : ""}
    ${(k.steps || []).length ? (() => { const n = k.steps.filter(x => x.ok).length, pc = Math.round(n * 100 / k.steps.length); return `<div class="kst"><div class="kstb"><i style="width:${pc}%"></i></div><small>☑ ${n}/${k.steps.length} कदम · ${k.steps.map(x => (x.ok ? "✅ " : "⬜ ") + E(x.t)).join("  ")}</small></div>` })() : ""}
-   <div class="chips">${k.every ? `<span>🔁 ${({ d: "हर दिन", w: "हर हफ़्ते", m: "हर महीने" })[k.every] || ""}</span>` : ""}${k.unit ? `<span>🏢 ${E(k.unit)}</span>` : ""}${k.party ? `<span>👤 ${E(k.party)}</span>` : ""}${ro ? `<span>🙋 ${E(k.who || "")}</span>` : ""}</div>
+   ${k.unit || pty || k.every ? `<div class="tkis">${k.unit ? row("🏢", E(k.unit)) : ""}${pty ? row("👤", E(pty), ph && !ro ? `<a class="tkic" href="tel:${ph}" aria-label="कॉल">📞</a><a class="tkic wa" href="https://wa.me/91${ph}" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>` : "") : ""}${k.every ? row("🔁", ({ d: "हर दिन", w: "हर हफ़्ते", m: "हर महीने" })[k.every] || "") : ""}</div>` : ""}
    ${k.rej && k.st === "open" ? `<div class="tkrej">↺ विक्रम जी: अभी पूरा नहीं माना — फिर देखिए</div>` : ""}
    ${k.st === "claim" ? `<div class="tksent">✅ आपने "हो गया" भेजा — विक्रम जी की मुहर बाकी</div>` : k.st === "done" ? `<div class="tksent">✅ पूरा</div>` : s && s.at > (k.mt || 0) - 5000 ? `<div class="tksent">${KANS[s.ans][0]} भेजा: ${KANS[s.ans][1]} · ${hm(s.at)}${s.note ? " — " + E(s.note) : ""}</div>` : ""}
-   ${ro || done ? "" : s && s.ans === "gaya" && s.at > (k.mt || 0) - 5000 ? `<div class="tkb tkb2"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ काम पूरा हो गया</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं हुआ</button></div><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें</button>`
-     : `<div class="tkb"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ हो गया</button><button class="btn" data-tk="gaya" data-id="${E(k.id)}">🚗 जा रहा हूँ</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं</button></div><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें (क्या किया, कितना बाकी)</button>`}
-   ${ro || done ? "" : `<button class="lnk ask" data-tk="ask" data-id="${E(k.id)}">❓ इस काम के बारे में विक्रम जी से पूछें</button>`}
-   ${ph && !ro ? `<div class="tkc"><a class="btn gh sm" href="tel:${ph}">📞 ${E(k.party || ph)}</a><a class="btn gh sm" href="https://wa.me/91${ph}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ""}</div>`;
+   ${ro || done ? "" : s && s.ans === "gaya" && s.at > (k.mt || 0) - 5000 ? `<div class="tkb tkb2"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ काम पूरा हो गया</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं हुआ</button></div>`
+     : `<div class="tkb"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ हो गया</button><button class="btn" data-tk="gaya" data-id="${E(k.id)}">🚗 जा रहा हूँ</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं</button></div>`}
+   ${ro || done ? "" : `<div class="tkl"><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें</button><button class="lnk ask" data-tk="ask" data-id="${E(k.id)}">❓ विक्रम जी से पूछें</button></div>`}</div>`;
 }
 /* पूरा पन्ना: साथी = अपने खुले काम (ज़रूरी/लेट ऊपर) + पूरे हुए मोड़कर; डायरेक्टर = हर साथी के कितने खुले, नाम दबाओ तो सूची (सिर्फ़ देखना — बदलाव VBE में) */
 function vKaam() {
@@ -94,15 +100,22 @@ async function kaamSheet() {
   b.addEventListener("click", e => { const x = e.target.closest("[data-tk]"); if (!x) return; if (x.dataset.tk === "ref") return Promise.all([kaamLoad(true), dinLoad()]).then(() => kaamDraw(host)); if (["msend", "vz"].includes(x.dataset.tk)) return dinClick(x); kaamAns(x.dataset.id, x.dataset.tk, host) });
 }
 (() => { const st = document.createElement("style"); st.textContent = `
-.tk{background:#fff;border-radius:14px;padding:10px 12px;margin:8px 0;box-shadow:0 1px 3px #0002;border-left:5px solid #b45309}
-.tk.urg{border-left-color:#dc2626}.tk.late{background:#fff7f7}.tk.dn{opacity:.75;border-left-color:#15803d}
-.tk0{font-size:12px;color:#7c2d12;background:#fff7ed;border-radius:8px;padding:3px 8px;margin:-2px 0 6px;display:inline-block}.tkb2{grid-template-columns:2fr 1fr}
-.tk1{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}.tk1 b{font-size:15.5px;line-height:1.35}.tk1 span{white-space:nowrap;font-size:12.5px;color:#64748b}.tk1 span.red{color:#dc2626;font-weight:700}
-.tk small{display:block;color:#475569;margin:3px 0}.tk .chips{margin:4px 0}
-.tkb{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;margin-top:8px}.tkb .btn{padding:10px 4px;font-size:14px}
-.tkc{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.tkrej{background:#fee2e2;color:#991b1b;border-radius:8px;padding:5px 8px;margin-top:6px;font-weight:700;font-size:13px}
-.tkx{margin:4px 0;font-size:13px;color:#475569}.tkx summary{cursor:pointer}.tkx summary b{color:#b45309}.tkx div{margin-top:4px;line-height:1.5}.lnk.ask{color:#7c3aed}
-.tksent{background:#ecfdf5;color:#166534;border-radius:8px;padding:5px 8px;margin-top:6px;font-size:13px}
+.tk{position:relative;background:#fff;border-radius:18px;padding:12px 14px 12px 16px;margin:10px 0;box-shadow:0 1px 2px rgba(60,30,5,.05),0 6px 18px rgba(60,30,5,.07);overflow:hidden}
+.tk::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#b45309}.tk.urg::before,.tk.late::before{background:#b91c1c}.tk.dn::before{background:#15803d}.tk.dn{opacity:.8}
+.tkh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}.tkst{font-size:12px;font-weight:800;border-radius:99px;padding:2px 9px;background:#fef3c7;color:#7c2d12}
+.tkst.rd{background:#fee2e2;color:#991b1b}.tkst.ok{background:#dcfce7;color:#166534}.tkst.wt{background:#e0e7ff;color:#3730a3}.tkst.nw{background:#7a1c1c;color:#f8dc93}
+.tkno{font-size:12px;font-weight:800;color:#7a1c1c;background:#fff7ed;border-radius:6px;padding:1px 6px;font-variant-numeric:tabular-nums}.tkby{font-size:12px;color:#6b6258;margin-left:auto;text-align:right}
+.tk0{display:none}.tkb2{grid-template-columns:2fr 1fr}
+.tk1 b{display:block;font-size:17px;line-height:1.35;font-weight:800;color:#1c1917;letter-spacing:-.01em}
+.tkd{display:inline-block;margin-top:6px;font-size:13.5px;font-weight:700;color:#7c2d12;background:#fff7ed;border-radius:10px;padding:4px 10px}.tkd.red{color:#991b1b;background:#fee2e2}
+.tk small{display:block;color:#475569;margin:3px 0}.tk .tk2{margin-top:6px}
+.tkis{margin-top:8px;border-top:1px solid #f1e8dd}.tki{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1e8dd;font-size:14px;color:#292524}.tki i{font-style:normal;width:24px;text-align:center}.tki span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tkic{flex:none;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#f5f0e8;text-decoration:none;font-size:17px}.tkic.wa{background:#dcfce7}
+.tkb{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:7px;margin-top:10px}.tkb .btn{padding:12px 4px;font-size:14.5px;border-radius:13px}
+.tkl{display:flex;gap:6px;margin-top:6px}.tkl .lnk{flex:1;border:0;background:#faf6f0;border-radius:11px;padding:8px 6px;font:inherit;font-size:13px;font-weight:600;color:#7c2d12}.tkl .lnk.ask{color:#6d28d9;background:#f5f3ff}
+.tkc{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.tkrej{background:#fee2e2;color:#991b1b;border-radius:10px;padding:6px 9px;margin-top:8px;font-weight:700;font-size:13px}
+.tkx{margin:6px 0 0;font-size:13.5px;color:#44403c;line-height:1.5;background:#faf8f5;border-radius:10px;padding:7px 9px}.tkx summary{cursor:pointer}.tkx summary b{color:#b45309}.tkx div{margin-top:4px;line-height:1.5}
+.tksent{background:#ecfdf5;color:#166534;border-radius:10px;padding:6px 9px;margin-top:8px;font-size:13px}
 .tkg{background:#fff;border-radius:12px;margin:8px 0;padding:6px 10px}.tkg summary{display:flex;justify-content:space-between;padding:6px 0;cursor:pointer}.tkg summary span{color:#64748b}
 .tkstrip{display:block;width:100%;text-align:left;border:0;border-radius:12px;padding:9px 12px;margin:0 0 8px;background:#fef3c7;color:#7c2d12;font:inherit;font-weight:700}.tkstrip.red{background:#fee2e2;color:#991b1b}`;
   document.head.appendChild(st) })();

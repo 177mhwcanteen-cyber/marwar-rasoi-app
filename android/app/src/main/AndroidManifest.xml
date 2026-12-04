@@ -5,6 +5,8 @@
     <queries>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <!-- 🔗 योजना-20: VBE मैनेजर की चाबी जाँचने के लिए -->
+        <package android:name="com.vbe.blocktimer" />
     </queries>
     <application
         android:allowBackup="false"
@@ -30,6 +32,15 @@
         </activity>
 
 
+
+        <!-- 🔗 योजना-20: VBE मैनेजर (इसी फ़ोन पर, वही चाबी) बिना पिन जुड़े — सिर्फ़ डायरेक्टर के फ़ोन पर जवाब -->
+        <activity android:name=".AuthShare" android:exported="true" android:excludeFromRecents="true" android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="in.marwar.rasoi.VBE_AUTH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <provider
             android:name="androidx.core.content.FileProvider"
