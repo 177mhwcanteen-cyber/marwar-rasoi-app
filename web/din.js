@@ -27,7 +27,8 @@ async function dinLoad() {
 /* ── नया आया? टिक + चमक (एक बार) ── */
 const TICK = { n: 0, au: null };
 /* 🎧 योजना-4: वेब की आवाज़ सिर्फ़ जब ऐप सामने हो — पीछे से बजे तो WebView फ़ोन का पूरा ऑडियो-फ़ोकस ले लेता (YouTube रुक जाता); पीछे की आवाज़ APK देता है */
-const ktTone = () => LS.get("mr_ktone", "tick"), ktBlink = () => +LS.get("mr_kblink", 30);
+/* 🎵 योजना-17 (04-12, विक्रम जी): हर साथी की एक ही पक्की धुन "ऑर्डर-3" — बहुत सी धुनें होने से साथी हल्की चुन लेते थे */
+const KT_FIX = "t3", ktTone = () => KT_FIX, ktBlink = () => +LS.get("mr_kblink", 30) || 30;
 function tick() { if (dinQuiet() || document.hidden) return; TICK.n++; try { (TICK.au = TICK.au || new Audio("tones/" + ktTone() + ".wav")).currentTime = 0; TICK.au.play().catch(() => 0) } catch (e) { } try { navigator.vibrate && navigator.vibrate([40, 60, 40]) } catch (e) { } }
 function dinNew() {
   const known = LS.get("mr_known", null), cur = kmOpen().map(k => "k" + k.id + (k.rej ? "r" : "")).concat(DIN.M.filter(m => m.fr === "d").map(m => "m" + m.id), DIN.V.map(v => "v" + v.id + (v.mt || 0)));
@@ -145,21 +146,21 @@ function burstStars(n) { try { const w = document.createElement("div"); w.classN
 @keyframes bst{to{transform:rotate(var(--a)) translateY(calc(var(--d)*-1));opacity:0}}@keyframes bsb{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}30%{opacity:1;transform:translate(-50%,-80%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-140%)}}`; document.head.appendChild(st) })();
 
 /* 🎵 काम की धुन + 🔁 हर N मिनट याद (योजना-4, विक्रम जी: "उनके पास ऑप्शन हो कौन सी ट्यून रखें" · "संदेश थोड़ी देर में ब्लिंक हो") */
-function ktSheet() { const KT = ["tick"].concat(Array.from({ length: 20 }, (_, i) => "t" + (i + 1))), nm = t => t === "tick" ? "टिक (छोटी)" : (typeof TONES !== "undefined" && TONES[+t.slice(1)]) || t;
-  let T = ktTone(), B = ktBlink();
-  const b = sheet(`<h3>🎵 काम की धुन और याद</h3><p class="hint">नया काम या याद आने पर यही धुन बजेगी (फ़ोन साइलेंट हो तो सिर्फ़ कंपन)। YouTube/रील चल रही हो तो वह <b>बस थोड़ी धीमी</b> होगी, रुकेगी नहीं।</p>
-  <div class="tgrid" id="ktg">${KT.map(t => `<button data-kt="${t}" class="${T === t ? "on" : ""}">▶ ${E(nm(t))}</button>`).join("")}</div>
+function ktSheet() { let B = ktBlink();
+  const b = sheet(`<h3>🔔 काम की याद</h3><div class="kot"><div>🎵 टीम की धुन<span><b>ऑर्डर-3</b> · तेज़ आवाज़</span></div></div>
+  <p class="hint">नया काम, याद और विक्रम जी का संदेश — सब पर यही एक धुन बजेगी, अच्छी तेज़ आवाज़ में। YouTube/रील चल रही हो तो वह बस थोड़ी धीमी होगी।</p>
+  <button class="btn gh" id="ktp">▶ धुन सुनें</button>
   <div class="h" style="margin-top:12px">🔁 खुले काम हों तो हर कितनी देर याद दिलाए</div>
-  <div class="seg" id="kbs">${[[15, "15 मिनट"], [30, "30 मिनट"], [60, "1 घंटा"], [0, "बंद"]].map(([v, l]) => `<button data-kb="${v}" class="${B === v ? "on" : ""}">${l}</button>`).join("")}</div>
-  <p class="hint">सुबह 7 से रात 9 तक ही — ऊपर से सूचना उतरेगी, बत्ती चमकेगी, धुन एक बार।</p>
+  <div class="seg" id="kbs">${[[15, "15 मिनट"], [30, "30 मिनट"], [60, "1 घंटा"]].map(([v, l]) => `<button data-kb="${v}" class="${B === v ? "on" : ""}">${l}</button>`).join("")}</div>
+  <p class="hint">सुबह 7 से रात 9 तक ही — ऊपर से सूचना उतरेगी, बत्ती चमकेगी, धुन बजेगी।</p>
   <div class="h" style="margin-top:12px">🫧 हर ऐप के ऊपर काम का बबल</div><p class="hint">गोले में आपके बाकी काम की गिनती — दबाओ तो सूची। पहली बार "दूसरे ऐप के ऊपर दिखाएँ" की अनुमति दें।</p>
   <div class="seg"><button id="kbon" style="flex:1">🫧 चालू</button><button id="kboff" style="flex:1">बंद</button></div>
   <button class="btn big" id="ksv">✅ सहेजें</button>`);
-  b.onclick = e => { const t = e.target.closest("[data-kt],[data-kb],#ksv,#kbon,#kboff"); if (!t) return;
+  b.onclick = e => { const t = e.target.closest("[data-kb],#ksv,#kbon,#kboff,#ktp"); if (!t) return;
+    if (t.id === "ktp") { try { (TICK.pv = TICK.pv || new Audio()).src = "tones/" + KT_FIX + ".wav"; TICK.pv.play().catch(() => 0) } catch (x) { } return }
     if (t.id === "kbon" || t.id === "kboff") { const P = NAT(); if (!P || !P.bubble) return toast("नई APK डालें — तभी बबल"); P.bubble({ on: t.id === "kbon", ask: true }).then(r => toast(r.on ? (r.can ? "🫧 बबल चालू ✓ (1 मिनट में दिखेगा)" : "अनुमति दें: VBE मारवाड़ → दूसरे ऐप के ऊपर ✓") : "बबल बंद")).catch(() => 0); return }
-    if (t.dataset.kt) { T = t.dataset.kt; try { (TICK.pv = TICK.pv || new Audio()).src = "tones/" + T + ".wav"; TICK.pv.play().catch(() => 0) } catch (x) { } return $$("#ktg button", b).forEach(x => x.classList.toggle("on", x === t)) }
     if (t.dataset.kb != null) { B = +t.dataset.kb; return $$("#kbs button", b).forEach(x => x.classList.toggle("on", x === t)) }
-    LS.set("mr_ktone", T); LS.set("mr_kblink", B); toast("✔ धुन: " + nm(T) + " · याद: " + (B ? "हर " + B + " मिनट" : "बंद")); closeSheet(); try { native() } catch (x) { } } }
+    LS.set("mr_ktone", KT_FIX); LS.set("mr_kblink", B); toast("✔ याद: हर " + B + " मिनट"); closeSheet(); try { native() } catch (x) { } } }
 (() => { const st = document.createElement("style"); st.textContent = `.tk.urg:not(.dn),.tk.late:not(.dn){animation:kbl 9s ease-in-out infinite}@keyframes kbl{0%,86%,100%{box-shadow:0 1px 3px #0002}90%,96%{box-shadow:0 0 0 4px #ef444466}}`; document.head.appendChild(st) })();
 
 /* 👏 योजना-16 (30-11, विक्रम जी: "उनको पॉइंट भी मिले, उनका हौसला भी बढ़े"): VBE से विक्रम जी की शाबाशी (tmsg clap:true, +5 ⭐)

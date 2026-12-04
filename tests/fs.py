@@ -140,9 +140,10 @@ async def main():
         ok("35" in t and "कर्मठ" in t and "मनोज भाई" in t and "15 ⭐ दूर" in t and "सबसे पुराना काम" in t and "RO की सर्विस" not in t.split("मैंने किया")[0][:0] + "x", "मेरा हाल: " + t[:200])
         await kb.screenshot(path=SH + "/rasoi-haal.png", full_page=True); await kb.click('#tabs [data-t="din"]')
         # योजना-4: 🎵 काम की धुन + 🔁 याद (साथी के "और" से)
-        await kb.click('#tabs [data-t="more"]'); await kb.click('[data-a="ktone"]'); await kb.wait_for_selector('#ktg [data-kt="t12"]')
-        await kb.click('#ktg [data-kt="t12"]'); await kb.click('#kbs [data-kb="15"]'); await kb.screenshot(path=SH + "/rasoi-ktone.png"); await kb.click("#ksv")
-        ok(await kb.evaluate("LS.get('mr_ktone')==='t12'&&+LS.get('mr_kblink')===15"), "🎵 धुन t12 + याद हर 15 मिनट सहेजी")
+        await kb.click('#tabs [data-t="more"]'); await kb.click('[data-a="ktone"]'); await kb.wait_for_selector('#ktp')
+        ok(await kb.locator('#ktg').count() == 0, "🎵 धुन चुनने का विकल्प नहीं (योजना-17)")
+        await kb.click('#kbs [data-kb="15"]'); await kb.screenshot(path=SH + "/rasoi-ktone.png"); await kb.click("#ksv")
+        ok(await kb.evaluate("ktTone()==='t3'&&LS.get('mr_ktone')==='t3'&&+LS.get('mr_kblink')===15"), "🎵 पक्की धुन ऑर्डर-3 + याद हर 15 मिनट सहेजी")
         await kb.click('#tabs [data-t="more"]'); await kb.click('[data-a="talk"]'); await kb.wait_for_selector('#tkto [data-to="r:owner"]')
         ok("विक्रम जी" in await kb.inner_text("#tkto"), "🎙️ साथी का वॉकी: विक्रम जी को भेज सकें"); await kb.click("#sheet .sx")
         # योजना-6: नया काम बताएँ → tmsg "🆕 काम:"; नहीं पर तैयार कारण

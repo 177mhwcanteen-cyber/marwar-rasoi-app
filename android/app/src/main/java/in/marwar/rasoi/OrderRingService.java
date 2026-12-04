@@ -659,7 +659,7 @@ public class OrderRingService extends Service {
         StringBuilder ns = new StringBuilder(",");
         String newT = null; int cnt = 0; boolean urgent = false; int openN = 0; ArrayList<String> tops = new ArrayList<>();
         JSONArray kop = new JSONArray();
-        String ktone = prefs(this).getString("ktone", "tick");
+        String ktone = prefs(this).getString("ktone", KT_FIX);
         HashSet<String> vdays = new HashSet<>();
         JSONArray[] all = {tk, ms, vs};
         String[] cols = {"tkaam", "tmsg", "tvisit"};
@@ -827,7 +827,7 @@ public class OrderRingService extends Service {
         } catch (Exception ignore) { }
         if (loud) remSound(prefs(this).getString("tone", "t1"));
         else {
-            kplay(prefs(this).getString("ktone", "tick"), 3);
+            kplay(prefs(this).getString("ktone", KT_FIX), 3);
             try { if (vib != null) { long[] pat = new long[]{0, 400, 250, 400, 250, 400}; if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(pat, -1)); else vib.vibrate(pat, -1); } } catch (Exception ignore) { }
         }
     }
@@ -855,7 +855,7 @@ public class OrderRingService extends Service {
                     .setLights(0xFFE0B03C, 600, 900);
             if (Build.VERSION.SDK_INT >= 26) rb.setTimeoutAfter(kb * 60000L);
             ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_REM + 2, rb.build());
-            kplay(prefs(this).getString("ktone", "tick"), 1);
+            kplay(prefs(this).getString("ktone", KT_FIX), 1);
         } catch (Exception ignore) { }
     }
 
@@ -945,7 +945,7 @@ public class OrderRingService extends Service {
             b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "📞 कॉल", PendingIntent.getActivity(this, 17, dial, fl)).build());
         }
         try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_OWNK, b.build()); } catch (Exception ignore) { }
-        kplay(prefs(this).getString("ktone", "tick"), 2);
+        kplay(prefs(this).getString("ktone", KT_FIX), 2);
     }
 
     /** 🐕 पहरेदार: हर ~5 मि अगले 20 मि का अलार्म आगे खिसकाओ — सेवा मर जाए (फ़ोन ने मारी) तो अलार्म बजे → Boot फिर चालू करे (बैटरी-छूट वाले फ़ोन पर पक्का) */
@@ -1146,9 +1146,18 @@ public class OrderRingService extends Service {
 
     /** 🎵 काम की धुन (साथी ने चुनी: tick या t1..t20) — times बार, सूचना की आवाज़ में (फ़ोन साइलेंट = चुप), 20 से. से ज़्यादा नहीं */
     private MediaPlayer kmp;
+    /* 🎵 योजना-17 (04-12, विक्रम जी): हर साथी के फ़ोन पर एक ही पक्की धुन "ऑर्डर-3", अच्छी (अलार्म) आवाज़ में — बदलने का विकल्प नहीं */
+    static final String KT_FIX = "t3";
+    private int kOldVol = -1;
     private synchronized void kplay(String t, final int times) {
+        t = KT_FIX;
         try { if (kmp != null) { kmp.release(); kmp = null; } } catch (Exception ignore) { }
-        focusOff(kFocus); kFocus = null;
+        focusOff(kFocus); kFocus = null; kvolBack();
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            int mx = am.getStreamMaxVolume(AudioManager.STREAM_ALARM), v = am.getStreamVolume(AudioManager.STREAM_ALARM), want = (int) Math.ceil(mx * 0.85);
+            if (v < want && !ringing) { kOldVol = v; am.setStreamVolume(AudioManager.STREAM_ALARM, want, 0); }
+        } catch (Exception ignore) { }
         try {
             int id = 0;
             if (t != null && t.matches("t\\d{1,2}")) id = getResources().getIdentifier("order_" + t, "raw", getPackageName());
@@ -1156,7 +1165,7 @@ public class OrderRingService extends Service {
             if (id == 0) return;
             kFocus = focusOn(true);
             kmp = new MediaPlayer();
-            kmp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            kmp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             kmp.setDataSource(this, Uri.parse("android.resource://" + getPackageName() + "/" + id));
             kmp.prepare();
             final int[] left = {Math.max(1, times)};
@@ -1169,7 +1178,12 @@ public class OrderRingService extends Service {
     }
     private synchronized void kstop() {
         try { if (kmp != null) { kmp.release(); } } catch (Exception ignore) { }
-        kmp = null; focusOff(kFocus); kFocus = null;
+        kmp = null; focusOff(kFocus); kFocus = null; kvolBack();
+    }
+    private void kvolBack() {
+        if (kOldVol < 0 || ringing) return;
+        try { ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).setStreamVolume(AudioManager.STREAM_ALARM, kOldVol, 0); } catch (Exception ignore) { }
+        kOldVol = -1;
     }
 
     private synchronized void startSound() {
