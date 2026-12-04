@@ -28,6 +28,9 @@ async function kaamLoad(force) {
     const own = ME && ME.role === "owner", em = kmEm();
     const q = own ? { from: [{ collectionId: "tkaam" }], limit: 400 } : { from: [{ collectionId: "tkaam" }], where: { fieldFilter: { field: { fieldPath: "em" }, op: "EQUAL", value: { stringValue: em } } }, limit: 200 };
     KM.L = own || em ? await fsQuery(q) : []; KM.ts = now(); KM.err = "";
+    /* योजना-18 (04-12, दिनेश जी के फ़ोन का स्क्रीनशॉट): "हो गया" दबाया पर विक्रम जी की मुहर अभी नहीं लगी → सर्वर से लौटकर फिर "खुला/लेट" दिखता था।
+       अपना भेजा "हो गया" (उसके बाद विक्रम जी ने कुछ न बदला हो) = "मुहर बाकी" — खुले/लेट में नहीं गिनते */
+    if (!own) { const S = kmSent(); KM.L.forEach(k => { const s = S[k.id]; if (s && s.ans === "done" && s.at > (k.mt || 0) - 5000 && (!k.st || k.st === "open")) k.st = "claim" }) }
   } catch (e) { KM.err = e.code === 403 ? "नियम v12 अभी Firebase में नहीं लगे" : "नेट नहीं"; } finally { KM.busy = false }
   return KM.L;
 }
@@ -36,14 +39,16 @@ function kmCard(k, ro) {
   const s = kmSent()[k.id], ph = String(k.ph || "").split(/[ ,]+/).filter(x => /^\d{10}$/.test(x))[0], late = kmLate(k), done = k.st === "done" || k.st === "claim";
   const fr = typeof isFresh === "function" && isFresh("k" + k.id + (k.rej ? "r" : ""));
   return `<div class="tk ${k.urgent ? "urg" : ""} ${late ? "late" : ""} ${done ? "dn" : ""} ${fr ? "fl" : ""}">
-   <div class="tk1"><b>${k.urgent ? "🚨 " : ""}${E(k.t)}</b><span class="${late ? "red" : ""}">${E(kmDay(k.due))}${k.time ? " · " + E(k.time) : ""}</span></div>
-   ${!ro && !done && typeof dueText === "function" ? `<div class="tk2">${dueText(k) ? `<span class="${late ? "red" : ""}">${dueText(k)}</span>` : ""}${ageText(k) ? `<span>· ${ageText(k)}</span>` : ""}${k.earn ? `<span class="earn">· ये कर देंगे तो ⭐ ${k.earn}</span>` : ""}</div>` : ""}
+   ${ro ? "" : `<div class="tk0">📋 ${done ? "आपका काम" : "आपको करना है"} · <b>विक्रम जी</b> ने दिया${typeof ageText === "function" && ageText(k) ? " · " + ageText(k) : ""}</div>`}
+   <div class="tk1"><b>${k.urgent ? "🚨 " : ""}${E(k.t)}</b><span class="${late ? "red" : ""}">${k.due ? (late ? "⏰ " : "📅 ") + E(kmDay(k.due)) : ""}${k.time ? " · " + E(k.time) : ""}</span></div>
+   ${!ro && !done && k.earn ? `<div class="tk2"><span class="earn">⭐ ${k.earn} स्टार मिलेंगे — जल्दी करें, समय पर = ज़्यादा</span></div>` : ""}
    ${k.x && k.x !== k.t ? `<small>${E(String(k.x).slice(0, 220))}</small>` : ""}
    ${(k.steps || []).length ? (() => { const n = k.steps.filter(x => x.ok).length, pc = Math.round(n * 100 / k.steps.length); return `<div class="kst"><div class="kstb"><i style="width:${pc}%"></i></div><small>☑ ${n}/${k.steps.length} कदम · ${k.steps.map(x => (x.ok ? "✅ " : "⬜ ") + E(x.t)).join("  ")}</small></div>` })() : ""}
    <div class="chips">${k.every ? `<span>🔁 ${({ d: "हर दिन", w: "हर हफ़्ते", m: "हर महीने" })[k.every] || ""}</span>` : ""}${k.unit ? `<span>🏢 ${E(k.unit)}</span>` : ""}${k.party ? `<span>👤 ${E(k.party)}</span>` : ""}${ro ? `<span>🙋 ${E(k.who || "")}</span>` : ""}</div>
    ${k.rej && k.st === "open" ? `<div class="tkrej">↺ विक्रम जी: अभी पूरा नहीं माना — फिर देखिए</div>` : ""}
    ${k.st === "claim" ? `<div class="tksent">✅ आपने "हो गया" भेजा — विक्रम जी की मुहर बाकी</div>` : k.st === "done" ? `<div class="tksent">✅ पूरा</div>` : s && s.at > (k.mt || 0) - 5000 ? `<div class="tksent">${KANS[s.ans][0]} भेजा: ${KANS[s.ans][1]} · ${hm(s.at)}${s.note ? " — " + E(s.note) : ""}</div>` : ""}
-   ${ro || done ? "" : `<div class="tkb"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ हो गया</button><button class="btn" data-tk="gaya" data-id="${E(k.id)}">🚗 गया</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं</button></div><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें (क्या किया, कितना बाकी)</button>`}
+   ${ro || done ? "" : s && s.ans === "gaya" && s.at > (k.mt || 0) - 5000 ? `<div class="tkb tkb2"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ काम पूरा हो गया</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं हुआ</button></div><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें</button>`
+     : `<div class="tkb"><button class="btn ok" data-tk="done" data-id="${E(k.id)}">✅ हो गया</button><button class="btn" data-tk="gaya" data-id="${E(k.id)}">🚗 जा रहा हूँ</button><button class="btn gh" data-tk="nahi" data-id="${E(k.id)}">❌ नहीं</button></div><button class="lnk" data-tk="note" data-id="${E(k.id)}">💬 स्थिति लिखें (क्या किया, कितना बाकी)</button>`}
    ${ph && !ro ? `<div class="tkc"><a class="btn gh sm" href="tel:${ph}">📞 ${E(k.party || ph)}</a><a class="btn gh sm" href="https://wa.me/91${ph}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ""}</div>`;
 }
 /* पूरा पन्ना: साथी = अपने खुले काम (ज़रूरी/लेट ऊपर) + पूरे हुए मोड़कर; डायरेक्टर = हर साथी के कितने खुले, नाम दबाओ तो सूची (सिर्फ़ देखना — बदलाव VBE में) */
@@ -86,6 +91,7 @@ async function kaamSheet() {
 (() => { const st = document.createElement("style"); st.textContent = `
 .tk{background:#fff;border-radius:14px;padding:10px 12px;margin:8px 0;box-shadow:0 1px 3px #0002;border-left:5px solid #b45309}
 .tk.urg{border-left-color:#dc2626}.tk.late{background:#fff7f7}.tk.dn{opacity:.75;border-left-color:#15803d}
+.tk0{font-size:12px;color:#7c2d12;background:#fff7ed;border-radius:8px;padding:3px 8px;margin:-2px 0 6px;display:inline-block}.tkb2{grid-template-columns:2fr 1fr}
 .tk1{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}.tk1 b{font-size:15.5px;line-height:1.35}.tk1 span{white-space:nowrap;font-size:12.5px;color:#64748b}.tk1 span.red{color:#dc2626;font-weight:700}
 .tk small{display:block;color:#475569;margin:3px 0}.tk .chips{margin:4px 0}
 .tkb{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;margin-top:8px}.tkb .btn{padding:10px 4px;font-size:14px}

@@ -1,4 +1,5 @@
 // मारवाड़ रसोई — Firestore के नियम (विक्रम जी Firebase कंसोल → Firestore → Rules में पूरा चिपकाएँ)
+// v15 (04-12-2026, योजना-18): 🔒 निजी वॉकी vm (सिर्फ़ भेजने/पाने वाला पढ़े, खुलने के 2 मिनट बाद मिटे), पुराना talk बंद।
 // v14 (16-11-2026, योजना-5): 🎙️ वॉकी-टॉकी साथी भी (talk: team()), + tkh (सुना ✓ की रसीद)।
 // v13 (16-11-2026, योजना-3 — एक ही बार Publish): डायरेक्टर दूसरों का खाता बनाए (staff create), hello (नंबर → नाम), साथी (saathi) ऑर्डर ले सके (status new) + रिमाइंडर/फोन-हाल/लोकेशन, tvisit/tvr (विज़िट), tprof (मेरा हाल), tmsg (संदेश), tkr में note/seen।
 // v12 (16-11-2026): + tkaam (📋 हमारी टीम के काम — VBE मैनेजर से, हर साथी सिर्फ़ अपने), tkr (साथी का जवाब); नई भूमिका saathi (सिर्फ़ अपने काम, रसोई का कुछ नहीं)।
@@ -80,7 +81,18 @@ service cloud.firestore {
     // ⭐ रेटिंग + पसंदीदा डिश (v11): id = sha256("mrf|मोबाइल") — मोबाइल जानने वाला सिर्फ़ यही देखे (नाम/पता/ऑर्डर नहीं); सूची कोई नहीं; लिखे सिर्फ़ डायरेक्टर
     match /cfav/{h} { allow get: if true; allow list: if false; allow create, update: if owner(); allow delete: if false; }
     // 🎙️ वॉकी-टॉकी (v9): टीम बोले/सुने; बदले-मिटे नहीं
-    match /talk/{id} { allow read, create: if team(); allow update, delete: if false; }
+    // v15 (04-12-2026, योजना-18): पुराना talk बंद — सबको दिखता था। अब सिर्फ़ डायरेक्टर पुराना पढ़ सके (नया कोई न लिखे)
+    match /talk/{id} { allow read: if owner(); allow create, update, delete: if false; }
+    // 🔒 v15 निजी वॉकी (vm): हर पाने वाले का अलग दस्तावेज़। पढ़े सिर्फ़ भेजने वाला या पाने वाला ("owner" = डायरेक्टर के दोनों खाते);
+    //    पाने वाला सिर्फ़ op (खोलने का समय) लिखे; समय पूरा होने पर दोनों में से कोई मिटा दे
+    match /vm/{id} {
+      function vmTo() { return resource.data.to == request.auth.uid || (resource.data.to == 'owner' && owner()); }
+      allow get, list: if request.auth != null && (resource.data.fr == request.auth.uid || vmTo());
+      allow create: if team() && d().fr == request.auth.uid && d().to is string && d().to.size() > 0 && d().to != request.auth.uid && d().op == 0
+        && d().keys().hasOnly(['fr', 'frN', 'to', 'toN', 'a', 'mt', 'd', 'tx', 'op', 'ts']) && d().a.size() < 600000 && d().tx.size() <= 400;
+      allow update: if request.auth != null && vmTo() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['op']);
+      allow delete: if request.auth != null && (resource.data.fr == request.auth.uid || vmTo());
+    }
     // 🎙️ v14: "सुना ✓" की रसीद — टीम (साथी भी) अपनी लिखे, डायरेक्टर पढ़े
     match /tkh/{id} { allow create, update: if team() && d().uid == request.auth.uid && d().keys().hasOnly(['m', 'uid', 'by', 'at']); allow read: if owner(); allow delete: if false; }
     // ⏰ रिमाइंडर का हाल (v9, 15-11-2026): टीम/APK लिखे (हो गया / टाला / छूटा), डायरेक्टर + मैनेजर पढ़ें; बदले-मिटे नहीं

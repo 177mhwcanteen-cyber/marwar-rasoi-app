@@ -95,7 +95,15 @@ async function msgSheet() {
    <textarea class="in" id="mt" rows="3" maxlength="300" placeholder="जैसे: आज 4 बजे तक बायोमेट्रिक मशीन ले आना"></textarea><button class="btn big" id="ms">🚨 भेजें — चुने लोगों के फ़ोन पर सायरन</button>`);
   $("#msel", b).onclick = e => { const x = e.target.closest("[data-u]"); if (!x) return; if (x.dataset.u === "*") { const all = sel.size < L.length; L.forEach(u => all ? sel.add(u.id) : sel.delete(u.id)) } else sel.has(x.dataset.u) ? sel.delete(x.dataset.u) : sel.add(x.dataset.u);
     $$("#msel [data-u]", b).forEach(y => y.classList.toggle("on", sel.has(y.dataset.u))) };
-  $("#ms", b).onclick = async () => { const n = $("#mt", b).value.trim(); if (n.length < 3) return toast("संदेश लिखें"); if (!sel.size) return toast("कम से कम एक नाम चुनें");
+  /* योजना-18 (विक्रम जी: "गलत व्यक्ति को या सबको न चला जाए"): भेजने से पहले नाम + संदेश फिर से दिखाकर पक्का; सबको = अलग ✓ */
+  $("#ms", b).onclick = () => { const n = $("#mt", b).value.trim(); if (n.length < 3) return toast("संदेश लिखें"); if (!sel.size) return toast("कम से कम एक नाम चुनें");
+    const who = L.filter(u => sel.has(u.id)), all = who.length > 1 && who.length === L.length;
+    const c = sheet(`<h3>✅ पक्का करें — सायरन किसे बजेगा?</h3><div class="vmto">${all ? "👥 <b>सबको</b> (" + who.length + "): " : "👤 "}${who.map(u => `<b>${E(u.name || u.phone)}</b>`).join(", ")}</div>
+     <div class="vmtx" style="font-size:15px">🚨 ${E(n)}</div>${all ? `<label class="vmall"><input type="checkbox" id="mok"> हाँ, <b>सबको (${who.length})</b> भेजना है</label>` : ""}
+     <div class="vmbt"><button class="btn gh" id="mbk">✏️ बदलें</button><button class="btn big" id="mgo">🚨 हाँ, भेजें</button></div>`);
+    $("#mbk", c).onclick = () => msgSheet();
+    $("#mgo", c).onclick = () => { if (all && !$("#mok", c).checked) return toast("सबको भेजना है तो ✓ लगाएँ"); $("#mgo", c).disabled = true; msgGo(L, sel, n) } };
+  async function msgGo(L, sel, n) {
     const at = now(); let k = 0, m = 0;
     for (const u of L.filter(u => sel.has(u.id))) {
       if (u.role === "manager") { try { await DB.add({ kind: "call", call: "msg", type: "parcel", table: 0, by: ME.name, note: n }); m = 1 } catch (e) { } continue }

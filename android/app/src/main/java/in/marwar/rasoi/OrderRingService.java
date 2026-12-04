@@ -402,35 +402,45 @@ public class OrderRingService extends Service {
     /* ───────── 🎙️ वॉकी-टॉकी: नए talk/* (अपने नहीं) — बिना छुए बजे, स्क्रीन बंद हो तब भी ───────── */
     private MediaPlayer tmp;
     private long tkHot = 0;
+    /* 🔒 योजना-18: निजी वॉकी (vm) — सिर्फ़ मेरे लिए आए (to = मेरा uid, डायरेक्टर = "owner"); अपने-आप नहीं बजता:
+       सूचना "🔒 X का निजी संदेश — खोलकर सुनें" + टीम की धुन + स्क्रीन जगे। बिना खोले रहे तो हर 10 मि फिर याद (3 बार)। */
     private void talk() throws Exception {
         if (!Fs.ready(this)) return;
-        SharedPreferences p = prefs(this);
-        long last = p.getLong("tklast", 0);
-        if (last == 0) { last = System.currentTimeMillis(); p.edit().putLong("tklast", last).apply(); return; }
-        if (tmp != null) return; // पिछला अभी बज रहा है
-        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"talk\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"ts\"},\"op\":\"GREATER_THAN\",\"value\":{\"integerValue\":\"" + last + "\"}}},\"orderBy\":[{\"field\":{\"fieldPath\":\"ts\"}}],\"limit\":3}}";
+        SharedPreferences p = getSharedPreferences("mr_vm", Context.MODE_PRIVATE);
+        String me = "owner".equals(prefs(this).getString("role", "")) ? "owner" : Fs.uid(this);
+        if (me.length() == 0) return;
+        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"vm\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"to\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + me + "\"}}},\"limit\":20}}";
         JSONArray arr = new JSONArray(Fs.runQuery(this, q));
-        String me = "";
-        try { me = Fs.uid(this); } catch (Exception ignore) { }
+        long nowMs = System.currentTimeMillis();
+        String who = ""; int unseen = 0; boolean fresh = false;
         for (int i = 0; i < arr.length(); i++) {
             JSONObject d = arr.getJSONObject(i).optJSONObject("document");
             if (d == null) continue;
             JSONObject f = d.optJSONObject("fields");
             if (f == null) continue;
-            long ts = 0;
+            long op = 0, ts = 0;
+            try { op = Long.parseLong(sv(f, "op").split("\\.")[0]); } catch (Exception ignore) { }
             try { ts = Long.parseLong(sv(f, "ts").split("\\.")[0]); } catch (Exception ignore) { }
-            if (ts > last) { last = ts; p.edit().putLong("tklast", ts).apply(); }
-            if (me.length() > 0 && me.equals(sv(f, "uid"))) continue;
-            String to = sv(f, "to"); // "" = सबको · "u:<uid>" = सिर्फ़ उसको · "r:<पद>" = उस पद वालों को
-            if (to.length() > 0 && !to.equals("u:" + me) && !to.equals("r:" + prefs(this).getString("role", ""))) continue;
-            String a = sv(f, "a");
-            /* फ़ोन बंद/बिना नेट था तो भी: 6 घंटे तक का संदेश चालू होते ही बजे (Zello जैसा "रखा रहे, फिर बजे") */
-            if (a.length() < 100 || System.currentTimeMillis() - ts > 6 * 3600000L) continue;
-            tkHot = System.currentTimeMillis();
-            playTalk(a, sv(f, "mt"), sv(f, "by"));
-            String nm = d.optString("name", ""); heard(nm.substring(nm.lastIndexOf('/') + 1), sv(f, "by"));
-            return; // एक बार में एक; अगला अगले चक्कर में
+            if (op > 0 || nowMs - ts > 86400000L) continue;
+            String id = d.optString("name", ""); id = id.substring(id.lastIndexOf('/') + 1);
+            unseen++; who = sv(f, "frN");
+            int n = p.getInt("n_" + id, 0); long at = p.getLong("t_" + id, 0);
+            if (n == 0 || (n < 4 && nowMs - at > 10 * 60000L)) { fresh = true; p.edit().putInt("n_" + id, n + 1).putLong("t_" + id, nowMs).apply(); }
         }
+        if (unseen == 0) { try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NID_REM + 1); } catch (Exception ignore) { } return; }
+        if (!fresh) return;
+        tkHot = nowMs;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (!pm.isInteractive()) { @SuppressWarnings("deprecation") PowerManager.WakeLock w = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "rasoi:vm"); w.acquire(8000); }
+        } catch (Exception ignore) { }
+        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, CH_REM) : new Notification.Builder(this);
+        b.setContentTitle("🔒 " + (unseen > 1 ? unseen + " निजी संदेश" : (who.length() > 0 ? who : "टीम") + " का निजी संदेश"))
+                .setContentText("ऐप खोलें → 🎙️ वॉकी में दबाकर सुनें / पढ़ें · खोलने के 2 मिनट बाद मिट जाएगा")
+                .setSmallIcon(R.mipmap.ic_launcher).setAutoCancel(true).setContentIntent(openApp(8, false)).setPriority(Notification.PRIORITY_HIGH)
+                .setVisibility(Notification.VISIBILITY_PRIVATE);
+        try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_REM + 1, b.build()); } catch (Exception ignore) { }
+        if (!inCall()) kplay(KT_FIX, 2);
     }
 
     /** "सुना ✓" की रसीद tkh/{संदेश}_{uid} — भेजने वाला (डायरेक्टर) देखे; स्क्रीन 10 से. जगे */

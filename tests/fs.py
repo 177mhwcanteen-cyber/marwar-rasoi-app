@@ -124,7 +124,7 @@ async def main():
         ok(any(sv(f, "fr") == "s" and "चेक मिल गया" in sv(f, "t") for k, f in DOCS.items() if k.startswith("tmsg/")), "साथी का संदेश")
         n = await ow.evaluate("msgAll('शाम 7 बजे पार्टी है')"); ok(n >= 1 and any(sv(f, "fr") == "d" and sv(f, "em") == KB and "पार्टी है" in sv(f, "t") for k, f in DOCS.items() if k.startswith("tmsg/")), "📣 संदेश बाकी साथी (कैलाश भाई) तक भी गया")
         # योजना-9: 🚨 सायरन — डायरेक्टर नाम चुनकर भेजे → साथी को लाल पट्टी → ✅ देख लिया = tkh रसीद
-        await ow.evaluate("msgSheet()"); await ow.wait_for_selector("#msel"); await ow.click('#msel button:has-text("कैलाश")'); await ow.fill("#mt", "बायोमेट्रिक मशीन आज लानी है"); await ow.click("#ms"); await ow.wait_for_timeout(700)
+        await ow.evaluate("msgSheet()"); await ow.wait_for_selector("#msel"); await ow.click('#msel button:has-text("कैलाश")'); await ow.fill("#mt", "बायोमेट्रिक मशीन आज लानी है"); await ow.click("#ms"); await ow.wait_for_selector("#mgo"); ok("कैलाश" in await ow.inner_text("#sheet"), "✅ पक्का करने में नाम"); await ow.click("#mgo"); await ow.wait_for_timeout(700)
         S9 = [(k, f) for k, f in DOCS.items() if k.startswith("tmsg/") and "बायोमेट्रिक" in (sv(f, "t") or "")]
         ok(len(S9) == 1 and sv(S9[0][1], "em") == KB and S9[0][1].get("ring", {}).get("booleanValue") is True and "कैलाश" in sv(S9[0][1], "to"), "🚨 सायरन सिर्फ़ चुने साथी को: " + str(len(S9)))
         await kb.click('[data-tk="ref"]'); await kb.wait_for_selector('[data-tk="mack"]'); await kb.click('[data-tk="mack"]'); await kb.wait_for_timeout(600)
@@ -144,7 +144,7 @@ async def main():
         ok(await kb.locator('#ktg').count() == 0, "🎵 धुन चुनने का विकल्प नहीं (योजना-17)")
         await kb.click('#kbs [data-kb="15"]'); await kb.screenshot(path=SH + "/rasoi-ktone.png"); await kb.click("#ksv")
         ok(await kb.evaluate("ktTone()==='t3'&&LS.get('mr_ktone')==='t3'&&+LS.get('mr_kblink')===15"), "🎵 पक्की धुन ऑर्डर-3 + याद हर 15 मिनट सहेजी")
-        await kb.click('#tabs [data-t="more"]'); await kb.click('[data-a="talk"]'); await kb.wait_for_selector('#tkto [data-to="r:owner"]')
+        await kb.click('#tabs [data-t="more"]'); await kb.click('[data-a="talk"]'); await kb.wait_for_selector('#tkto [data-to="owner"]')
         ok("विक्रम जी" in await kb.inner_text("#tkto"), "🎙️ साथी का वॉकी: विक्रम जी को भेज सकें"); await kb.click("#sheet .sx")
         # योजना-6: नया काम बताएँ → tmsg "🆕 काम:"; नहीं पर तैयार कारण
         await kb.click('#tabs [data-t="din"]'); await kb.click('[data-tk="kreq"]'); await kb.wait_for_selector("#kmn"); await kb.fill("#kmn", "17 MAC में कूलर ठीक कराना"); await kb.click("#kmo"); await kb.wait_for_timeout(1500)

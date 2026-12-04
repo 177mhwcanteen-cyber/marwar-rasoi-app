@@ -34,6 +34,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import com.getcapacitor.annotation.ActivityCallback;
+import androidx.activity.result.ActivityResult;
 
 import java.io.OutputStream;
 import java.util.Set;
@@ -608,5 +610,74 @@ public class BtPrinterPlugin extends Plugin {
             try { getActivity().startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()))); } catch (Exception ignore) { }
         }
         call.resolve(ringState());
+    }
+
+    /* ───── 🔒 योजना-18: निजी वॉकी ───── */
+    /** 🎤 Google का बोलकर-लिखना (हिंदी) — लिखा हुआ + (जहाँ फ़ोन दे) आवाज़ AMR में; {text, a, mt} */
+    @PluginMethod
+    public void voice(PluginCall call) {
+        try {
+            Intent it = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            String lang = call.getString("lang", "hi-IN");
+            it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang);
+            it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+            it.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "बोलिए — हिंदी में लिखा जाएगा");
+            it.putExtra("android.speech.extra.GET_AUDIO_FORMAT", "audio/AMR");
+            it.putExtra("android.speech.extra.GET_AUDIO", true);
+            startActivityForResult(call, it, "voiceRes");
+        } catch (Exception e) { call.reject("no-voice"); }
+    }
+    @ActivityCallback
+    private void voiceRes(PluginCall call, ActivityResult res) {
+        if (call == null) return;
+        JSObject o = new JSObject();
+        try {
+            Intent d = res.getData();
+            if (res.getResultCode() != android.app.Activity.RESULT_OK || d == null) { o.put("text", ""); call.resolve(o); return; }
+            java.util.ArrayList<String> L = d.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            o.put("text", L != null && L.size() > 0 ? L.get(0) : "");
+            Uri u = d.getData();
+            if (u != null) {
+                try (java.io.InputStream in = getContext().getContentResolver().openInputStream(u)) {
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
+                    while (in != null && (n = in.read(buf)) > 0 && bo.size() < 400000) bo.write(buf, 0, n);
+                    if (bo.size() > 200) { o.put("a", Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)); o.put("mt", "audio/amr"); o.put("d", Math.round(bo.size() / 1600.0)); }
+                } catch (Exception ignore) { }
+            }
+        } catch (Exception e) { o.put("text", ""); }
+        call.resolve(o);
+    }
+    private android.media.MediaPlayer vmp;
+    /** ▶ निजी संदेश बजाना — कैश में अस्थायी फ़ाइल, बजते ही मिटा दी जाती है (कहीं सेव नहीं) */
+    @PluginMethod
+    public void vplay(PluginCall call) {
+        vstopIn();
+        try {
+            byte[] raw = Base64.decode(call.getString("a", ""), Base64.DEFAULT);
+            String mt = call.getString("mt", "");
+            final File f = new File(getContext().getCacheDir(), "vm_" + System.nanoTime() + (mt.contains("amr") ? ".amr" : mt.contains("mp4") ? ".m4a" : mt.contains("ogg") ? ".ogg" : ".webm"));
+            try (FileOutputStream os = new FileOutputStream(f)) { os.write(raw); }
+            vmp = new android.media.MediaPlayer();
+            vmp.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            vmp.setDataSource(f.getAbsolutePath());
+            vmp.prepare();
+            f.delete();
+            vmp.setOnCompletionListener(m -> vstopIn());
+            vmp.start();
+            call.resolve();
+        } catch (Exception e) { vstopIn(); call.reject("play"); }
+    }
+    @PluginMethod
+    public void vstop(PluginCall call) { vstopIn(); call.resolve(); }
+    private void vstopIn() { try { if (vmp != null) vmp.release(); } catch (Exception ignore) { } vmp = null; }
+    /** 📵 स्क्रीनशॉट/स्क्रीन-रिकॉर्ड बंद — निजी संदेश खुला रहे तब तक */
+    @PluginMethod
+    public void secure(PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(() -> {
+            try { if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); } catch (Exception ignore) { }
+        });
+        call.resolve();
     }
 }
