@@ -64,6 +64,8 @@ async def fake(route):
             if not is_owner: return await J({"error": {"message": "PERMISSION_DENIED"}}, 403)
         elif col in ("tvr", "tmsg"):
             if key in DOCS or not email or sv(f, "em") != email or (col == "tmsg" and sv(f, "fr") != "s") or (col == "tvr" and sv(f, "ans") not in ("pahuncha", "mila", "nahi")): return await J({"error": {"message": "PERMISSION_DENIED"}}, 403)
+        elif col == "dev":  # असली नियम: अपना ही dev, टीम (साथी भी)
+            if not email or USERS.get(email, {}).get("uid") != did or not (is_staff or role in ("saathi", "kitchen")): return await J({"error": {"message": "PERMISSION_DENIED"}}, 403)
         elif col == "tkh":
             if not email or sv(f, "m") is None: return await J({"error": {"message": "PERMISSION_DENIED"}}, 403)
         elif col == "tkr":
@@ -216,6 +218,7 @@ async def main():
         MK2 = "8949761842.2@marwar-rasoi.app"; ok(USERS.get(MK2, {}).get("pw") == P2 and sv(DOCS["staff/" + u], "role") == "off" and sv(DOCS["staff/" + USERS[MK2]["uid"]], "role") == "saathi", "🔁 नया पिन: नया खाता, पुराना बंद (मिटा नहीं)"); await ow.click("#sheet .sx")
         mk2 = await page("mukesh2"); await mk2.goto(B); await mk2.wait_for_selector("#fgo"); await mk2.fill("#fp", "8949761842"); await mk2.wait_for_function("document.querySelector('#fhi').textContent.includes('मुकेश')"); await mk2.fill("#fk", P2); await mk2.click("#fgo")
         await mk2.wait_for_selector('#tabs [data-t="din"]'); ok(await mk2.evaluate("AUTH.u.uid") == USERS[MK2]["uid"], "नए पिन से नया खाता खुला"); await mk.screenshot(path=SH + "/rasoi-saathi-take.png")
+        await mk2.wait_for_timeout(600); dd = DOCS.get("dev/" + USERS[MK2]["uid"], {}); ok(sv(dd, "em") in (MK2, "8949761842@marwar-rasoi.app") and sv(dd, "wph") == "8949761842", "🔗 फ़ोन ने अपनी असली लॉगिन-ईमेल dev में लिखी (VBE उसी पर भेजे) ")
         await mk.reload(); await mk.wait_for_selector("#fgo"); t = await mk.inner_text("body"); ok("नया पिन बन चुका" in t and "undefined" not in t, "पुराने पिन वाला फ़ोन: साफ़ बताया, नए पिन पर लाया (कैलाश भाई वाली गड़बड़)")
         # 🎩 डायरेक्टर ईमेल से: पहले पुष्टि का लिंक, पुष्टि के बाद डायरेक्टर
         dr = await page("dir"); await dr.goto(B); await dr.wait_for_selector("#fdir"); await dr.click("#fdir"); ok(await dr.input_value("#de") == DIR, "डायरेक्टर की ईमेल पहले से भरी")

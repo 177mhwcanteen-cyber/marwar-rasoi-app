@@ -193,7 +193,10 @@ function dirLogin(msg) {
 }
 const askName = () => new Promise(res => { const b = sheet(`<h3>👋 आपका नाम</h3><input class="in big" id="nm" maxlength="30" placeholder="जैसे: स्वरूप सा"><div class="err" id="nme"></div><button class="btn big" id="nmo">सेव करें</button>`);
   $(".scrim", b.parentNode).removeAttribute("data-x"); $(".sx", b).remove(); $("#nmo", b).onclick = () => { const n = $("#nm", b).value.trim(); if (n.length < 2) return $("#nme", b).textContent = "नाम लिखें"; LS.set("mr_name", n); closeSheet(); res(n) } });
-async function native() { const P = NAT(); if (!P || !AUTH.u || !ME) return;
+/* 🔗 योजना-24 (कैलाश भाई: VBE किसी और खाते की ईमेल पर काम भेज रहा था): फ़ोन जिस लॉगिन से सच में चल रहा है, उसकी ईमेल dev में — VBE उसी पर भेजेगा */
+function devEm() { try { if (DB.mode !== "fs" || !AUTH.u || !ME || ME.role === "owner") return; const em = kmEm(); if (!em) return;
+  fs("PATCH", `/dev/${AUTH.u.uid}?updateMask.fieldPaths=em&updateMask.fieldPaths=wph&updateMask.fieldPaths=wts`, { fields: encF({ em, wph: String(AUTH.u.ph || "").replace(/\D/g, "").slice(-10), wts: now() }) }).catch(() => 0) } catch (e) { } }
+async function native() { devEm(); const P = NAT(); if (!P || !AUTH.u || !ME) return;
   /* वाइस शेफ: ऑर्डर की घंटी नहीं, पर ⏰ रिमाइंडर हाँ (orders:false) — पुरानी APK orders/role नहीं समझती, तब पहले जैसा बंद */
   try { await P.ringStart({ rt: AUTH.u.rt, key: FB.apiKey, pid: FB.projectId, every: 15, open: -1, close: -1, loud: true, wait: ME.role === "owner" ? (CFG.ownerWait || 180) : 0, late: ME.role === "waiter" ? 90 : 0, name: ME.name, ask: true, role: ME.role, em: kmEm(), orders: ringKind() !== "none", rk: ringKind(), tone: LS.get("mr_tone", "t1"), ktone: "t3", kblink: +LS.get("mr_kblink", 30), soft: !!ME.soft }) } catch (e) { }
   try { if (ME.role !== "owner") await P.trackStart({ name: ME.name }) } catch (e) { }
