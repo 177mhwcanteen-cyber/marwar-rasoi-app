@@ -216,6 +216,7 @@ async def main():
         MK2 = "8949761842.2@marwar-rasoi.app"; ok(USERS.get(MK2, {}).get("pw") == P2 and sv(DOCS["staff/" + u], "role") == "off" and sv(DOCS["staff/" + USERS[MK2]["uid"]], "role") == "saathi", "🔁 नया पिन: नया खाता, पुराना बंद (मिटा नहीं)"); await ow.click("#sheet .sx")
         mk2 = await page("mukesh2"); await mk2.goto(B); await mk2.wait_for_selector("#fgo"); await mk2.fill("#fp", "8949761842"); await mk2.wait_for_function("document.querySelector('#fhi').textContent.includes('मुकेश')"); await mk2.fill("#fk", P2); await mk2.click("#fgo")
         await mk2.wait_for_selector('#tabs [data-t="din"]'); ok(await mk2.evaluate("AUTH.u.uid") == USERS[MK2]["uid"], "नए पिन से नया खाता खुला"); await mk.screenshot(path=SH + "/rasoi-saathi-take.png")
+        await mk.reload(); await mk.wait_for_selector("#fgo"); t = await mk.inner_text("body"); ok("नया पिन बन चुका" in t and "undefined" not in t, "पुराने पिन वाला फ़ोन: साफ़ बताया, नए पिन पर लाया (कैलाश भाई वाली गड़बड़)")
         # 🎩 डायरेक्टर ईमेल से: पहले पुष्टि का लिंक, पुष्टि के बाद डायरेक्टर
         dr = await page("dir"); await dr.goto(B); await dr.wait_for_selector("#fdir"); await dr.click("#fdir"); ok(await dr.input_value("#de") == DIR, "डायरेक्टर की ईमेल पहले से भरी")
         await dr.fill("#dk", "abc123"); await dr.click("#dgo"); await dr.wait_for_function("document.querySelector('#derr').textContent.includes('पुष्टि')"); ok(SENT == [DIR] and "staff/" + USERS[DIR]["uid"] not in DOCS, "बिना पुष्टि: लिंक गया, खाता नहीं खुला")

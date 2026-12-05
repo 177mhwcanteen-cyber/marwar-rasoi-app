@@ -222,15 +222,21 @@ async function boot() {
     if (!st) { const base = { name: LS.get("mr_name", "") || await askName(), phone: AUTH.u.ph, ts: now() };
       try { await fsSet("staff", AUTH.u.uid, Object.assign({ role: "owner" }, base)); st = Object.assign({ role: "owner" }, base) } /* नियम सिर्फ़ डायरेक्टर के नंबर को यह करने देते हैं */
       catch (e) { await fsSet("staff", AUTH.u.uid, Object.assign({ role: "pending" }, base)); st = Object.assign({ role: "pending" }, base) } }
+    /* 🔁 योजना-22 (कैलाश भाई): डायरेक्टर ने "नया पिन" दिया तो पुराना खाता off + moved — पुराने लॉगिन से कुछ नहीं दिखता था (न काम, न वॉकी) और गलती से मैनेजर वाला खाली रूप दिखता था। अब साफ़ बताकर नए पिन पर लाओ */
+    if (st.role === "off" && st.moved) { const P = NAT(); try { P && P.ringStop(); P && P.authClear() } catch (e) { } AUTH.out(); ME = null; LS.set("mr_me", null);
+      return fsLogin("🔁 " + (st.name || "") + ", आपका नया पिन बन चुका है — विक्रम जी ने WhatsApp पर भेजा है। नंबर डालकर वही नया पिन डालें (पुराना पिन अब बंद है)।") }
     ME = { name: st.name, role: st.role, uid: AUTH.u.uid, ring: st.ring || "" }; LS.set("mr_me", ME)
   } catch (e) { if (!AUTH.u) return fsLogin("लॉगिन पुराना हो गया — दोबारा पिन डालें"); if (!ME) { $("#pg").innerHTML = `<div class="empty">⚠ खाता खुल नहीं पाया<br><b style="color:#b91c1c">${E(AERR(e.message))}</b><br><br><button class="btn" onclick="boot()">🔄 फिर कोशिश</button> <button class="btn gh" onclick="logout()">दोबारा लॉगिन</button></div>`; return } }
   if (ME.role === "saathi") { native(); return saathiHome() } /* 📋 रसोई से बाहर के साथी: सिर्फ़ "हमारी टीम के काम" */
-  if (!ROLES[ME.role]) { $("#me").textContent = "👤 " + ME.name; $("#pg").innerHTML = `<div class="empty">⏳ <b>${E(ME.name)}</b>, आपका खाता बन गया है।<br>${ME.role === "off" ? "यह खाता बंद है" : "डायरेक्टर की मंज़ूरी बाकी है"} — विक्रम जी से कहें कि ऐप के ☰ और → 👥 टीम में आपको मैनेजर/वेटर बनाएँ।<br><br><button class="btn" onclick="boot()">🔄 फिर देखें</button> <button class="btn gh" onclick="logout()">लॉगआउट</button></div>`; return }
+  if (!ROLES[ME.role]) return pendingScreen();
   DB.start({ staff: true }); native(); draw(); autoPacks(); kaamLoad(true).then(() => !$("#sheet.open") && draw()).catch(() => { }); setInterval(() => { if (ME && ME.role === "owner" && now() - KM.ts < 900000) return; kBellSkip().then(s => s || kaamLoad(true)).catch(() => { }) }, 180000) /* 📉 डायरेक्टर के पास सबके काम (400 तक) — 15 मि में एक बार; शीट खोलते ही ताज़ा */; if (ME.role === "owner" || ME.role === "manager") custLoad().then(draw).catch(() => { });
 }
+/* खाता मंज़ूरी बाकी / बंद — पहले यहाँ से निकलकर draw() खाली मैनेजर-रूप ("undefined") दिखा देता था */
+function pendingScreen() { $("#me").textContent = "👤 " + ME.name; $("#pg").innerHTML = `<div class="empty">⏳ <b>${E(ME.name)}</b>, ${ME.role === "off" ? "यह खाता बंद है — विक्रम जी से नया पिन लें" : "आपका खाता बन गया है, डायरेक्टर की मंज़ूरी बाकी है"} — विक्रम जी से कहें कि ऐप के ☰ और → 👥 हमारी टीम में आपको साथी/मैनेजर बनाएँ।<br><br><button class="btn" onclick="boot()">🔄 फिर देखें</button> <button class="btn gh" onclick="logout()">लॉगआउट</button></div>`; $$("#tabs button").forEach(b => b.hidden = true) }
 function draw() {
   if (!ME) return DB.mode === "local" ? login() : boot();
   if (ME.role === "saathi") return saathiDraw(); /* साथी के 4 टैब — sath.js */
+  if (DB.mode !== "local" && !ROLES[ME.role]) return pendingScreen();
   $("#me").textContent = "👤 " + ME.name; $("#demo").hidden = DB.mode !== "local"; setTimeout(updShow, 0);
   const KIT = ME && ME.role === "kitchen"; if (KIT && ["orders", "tables", "take"].includes(TAB)) TAB = "store"; /* रसोइया: ऑर्डर नहीं (पक्का बिल TMBill से) — सिर्फ़ स्टोर */
   $$("#tabs button").forEach(b => { b.classList.toggle("on", b.dataset.t === TAB); b.hidden = KIT && ["orders", "tables", "take"].includes(b.dataset.t) });
