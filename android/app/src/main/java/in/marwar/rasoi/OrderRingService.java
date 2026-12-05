@@ -764,7 +764,7 @@ public class OrderRingService extends Service {
             b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "👁 देख लिया",
                     PendingIntent.getService(this, 40, new Intent(this, OrderRingService.class).setAction(A_KACK).putExtra("ids", unseen), fl)).build());
         }
-        if (urgent) b.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(openApp(8, false), true);
+        if (urgent && !soft()) b.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(openApp(8, false), true);
         else b.setCategory(Notification.CATEGORY_MESSAGE).setTimeoutAfter(6 * 3600000L);
         try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_REM + 1, b.build()); } catch (Exception ignore) { }
         kplay(ktone, urgent ? 3 : 2); /* पहले: ज़रूरी पर 40 से. की लूप घंटी — अब साथी की धुन 3 बार, रील रुके नहीं */
@@ -827,7 +827,7 @@ public class OrderRingService extends Service {
             if (i < 4) body.append("• ").append(x.optString("t")).append("\n");
         }
         if (un.size() > 4) body.append("+ ").append(un.size() - 4).append(" और\n");
-        boolean loud = lv >= 2;
+        boolean loud = lv >= 2 && !soft(); /* 🔕 योजना-23: नरम फ़ोन पर पूरी स्क्रीन/अलार्म नहीं */
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent ok = PendingIntent.getService(this, 41, new Intent(this, OrderRingService.class).setAction(A_KACK).putExtra("ids", ids.toString()), fl);
         String title = loud ? "🔔 " + un.size() + " काम आपका इंतज़ार कर रहे हैं — अभी तक नहीं देखे" : "👀 " + (urg ? "🚨 ज़रूरी — " : "") + un.size() + " काम अभी तक नहीं देखे";
@@ -855,7 +855,7 @@ public class OrderRingService extends Service {
         if (loud) remSound(prefs(this).getString("tone", "t1"));
         else {
             kplay(prefs(this).getString("ktone", KT_FIX), 3);
-            try { if (vib != null) { long[] pat = new long[]{0, 400, 250, 400, 250, 400}; if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(pat, -1)); else vib.vibrate(pat, -1); } } catch (Exception ignore) { }
+            if (!soft()) try { if (vib != null) { long[] pat = new long[]{0, 400, 250, 400, 250, 400}; if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(pat, -1)); else vib.vibrate(pat, -1); } } catch (Exception ignore) { }
         }
     }
 
@@ -1001,8 +1001,8 @@ public class OrderRingService extends Service {
                 .setStyle(new Notification.BigTextStyle().bigText(t + "\n\n\"✅ देख लिया\" दबाएँ — नहीं दबाया तो विक्रम जी के फ़ोन पर अलार्म बजेगा"))
                 .setSmallIcon(R.mipmap.ic_launcher).setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX)
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setContentIntent(openApp(9, true))
-                .setFullScreenIntent(openApp(10, true), true)
                 .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "✅ देख लिया", ok).build());
+        if (!soft()) b.setFullScreenIntent(openApp(10, true), true); /* 🔕 योजना-23 */
         try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_SIR, b.build()); } catch (Exception ignore) { }
         remSound(prefs(this).getString("tone", "t1"));
     }
@@ -1031,14 +1031,23 @@ public class OrderRingService extends Service {
             ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NID_SIR + 1 + rq, b.build());
         } catch (Exception ignore) { }
     }
-    /** 🔔 छोटी बीप (सूचना की आवाज़ पर, अलार्म नहीं) — 3 बार */
+    /** 🔕 योजना-23: नरम फ़ोन = मालिक (wait>0) या जिसे डायरेक्टर ने "सिर्फ़ बीप" दिया (soft) — कोई सायरन/अलार्म/पूरी स्क्रीन नहीं */
+    private boolean soft() { SharedPreferences p = prefs(this); return p.getBoolean("soft", false) || p.getInt("wait", 0) > 0; }
+    private long chimeAt = 0;
+    /** 🔔 iPhone जैसी साफ़ दो-सुर की छोटी घंटी (res/raw/chime, सूचना की आवाज़ पर) — 15 से. में एक बार */
     private void beep() {
-        new Thread(() -> {
-            android.media.ToneGenerator tg = null;
-            try { tg = new android.media.ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85);
-                for (int i = 0; i < 3; i++) { tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 180); Thread.sleep(450); }
-            } catch (Exception ignore) { } finally { if (tg != null) try { tg.release(); } catch (Exception ignore) { } }
-        }).start();
+        long t = System.currentTimeMillis(); if (t - chimeAt < 15000L || inCall()) return; chimeAt = t;
+        try {
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(R.raw.chime);
+            mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength()); fd.close();
+            mp.setOnCompletionListener(m -> { try { m.release(); } catch (Exception ignore) { } });
+            mp.prepare(); mp.start();
+        } catch (Exception e) {
+            new Thread(() -> { android.media.ToneGenerator tg = null;
+                try { tg = new android.media.ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80); tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 160); Thread.sleep(300); } catch (Exception ignore) { } finally { if (tg != null) try { tg.release(); } catch (Exception ignore) { } } }).start();
+        }
     }
     /** 🚨 मालिक का फ़ोन: सायरन वाला संदेश 3 मिनट में किसी ने "देख लिया" नहीं किया → यहाँ अलार्म (एक बार) */
     private long owF = 0;
@@ -1099,7 +1108,7 @@ public class OrderRingService extends Service {
     }
 
     private synchronized void remSound(String t) {
-        if (prefs(this).getInt("wait", 0) > 0) { beep(); return; } // 🔕 योजना-22: मालिक = सिर्फ़ बीप, अलार्म नहीं
+        if (soft()) { beep(); return; } // 🔕 योजना-22/23: मालिक/नरम फ़ोन = सिर्फ़ एक घंटी, अलार्म नहीं
         remStop();
         try {
             int id = getResources().getIdentifier("order_" + t, "raw", getPackageName());
@@ -1193,7 +1202,7 @@ public class OrderRingService extends Service {
     static final String KT_FIX = "t3";
     private int kOldVol = -1;
     private synchronized void kplay(String t, final int times) {
-        if (prefs(this).getInt("wait", 0) > 0) { beep(); return; } // 🔕 योजना-22: मालिक के फ़ोन पर सिर्फ़ बीप
+        if (soft()) { beep(); return; } // 🔕 योजना-22/23: मालिक/नरम फ़ोन पर सिर्फ़ एक घंटी
         t = KT_FIX;
         try { if (kmp != null) { kmp.release(); kmp = null; } } catch (Exception ignore) { }
         focusOff(kFocus); kFocus = null; kvolBack();

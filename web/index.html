@@ -195,7 +195,7 @@ const askName = () => new Promise(res => { const b = sheet(`<h3>👋 आपक�
   $(".scrim", b.parentNode).removeAttribute("data-x"); $(".sx", b).remove(); $("#nmo", b).onclick = () => { const n = $("#nm", b).value.trim(); if (n.length < 2) return $("#nme", b).textContent = "नाम लिखें"; LS.set("mr_name", n); closeSheet(); res(n) } });
 async function native() { const P = NAT(); if (!P || !AUTH.u || !ME) return;
   /* वाइस शेफ: ऑर्डर की घंटी नहीं, पर ⏰ रिमाइंडर हाँ (orders:false) — पुरानी APK orders/role नहीं समझती, तब पहले जैसा बंद */
-  try { await P.ringStart({ rt: AUTH.u.rt, key: FB.apiKey, pid: FB.projectId, every: 15, open: -1, close: -1, loud: true, wait: ME.role === "owner" ? (CFG.ownerWait || 180) : 0, late: ME.role === "waiter" ? 90 : 0, name: ME.name, ask: true, role: ME.role, em: kmEm(), orders: ringKind() !== "none", rk: ringKind(), tone: LS.get("mr_tone", "t1"), ktone: "t3", kblink: +LS.get("mr_kblink", 30) }) } catch (e) { }
+  try { await P.ringStart({ rt: AUTH.u.rt, key: FB.apiKey, pid: FB.projectId, every: 15, open: -1, close: -1, loud: true, wait: ME.role === "owner" ? (CFG.ownerWait || 180) : 0, late: ME.role === "waiter" ? 90 : 0, name: ME.name, ask: true, role: ME.role, em: kmEm(), orders: ringKind() !== "none", rk: ringKind(), tone: LS.get("mr_tone", "t1"), ktone: "t3", kblink: +LS.get("mr_kblink", 30), soft: !!ME.soft }) } catch (e) { }
   try { if (ME.role !== "owner") await P.trackStart({ name: ME.name }) } catch (e) { }
   setTimeout(() => phoneSetup(true).catch(() => 0), 2500); /* 📲 कुछ इजाज़त बंद हो तो दिन में एक बार तैयारी-शीट */ }
 function logout() { const P = NAT(); try { P && P.ringStop(); P && P.authClear() } catch (e) { } AUTH.out(); ME = null; LS.set("mr_me", null); closeSheet(); boot() }
@@ -205,16 +205,19 @@ async function team() {
   const show = () => $("#tl", b).outerHTML = `<div id="tl">${L.filter(u => !(u.role === "off" && u.moved)).sort((a, c) => (a.role === "pending" ? 0 : 1) - (c.role === "pending" ? 0 : 1)).map(u => { const rg = u.ring || RING_DEF[u.role] || "none";
     return `<div class="row" style="flex-wrap:wrap;gap:6px"><span>${E(u.name)} · <a href="tel:${E(u.phone || "")}">📞 ${E(u.phone || "")}</a> · <a href="https://wa.me/91${E(u.phone || "")}" target="_blank" rel="noopener">💬</a>${u.role === "pending" ? " · <b style='color:#b91c1c'>मंज़ूरी बाकी</b>" : ""}</span>
     <span class="seg" style="margin:0 0 0 auto">${u.role === "owner" ? "<b>डायरेक्टर</b>" : RL.map(([r, l]) => `<button data-u="${u.id}" data-r="${r}" class="${u.role === r ? "on" : ""}" style="padding:4px 8px;font-size:12.5px">${l}</button>`).join("")}</span>
-    ${u.role === "owner" || u.role === "off" || u.role === "pending" ? "" : `<span class="seg" style="width:100%;margin:0">${RG.map(([r, l]) => `<button data-ug="${u.id}" data-g="${r}" class="${rg === r ? "on" : ""}" style="padding:3px 7px;font-size:12px">${l}</button>`).join("")}<button data-up="${u.id}" style="padding:3px 7px;font-size:12px">🔁 नया पिन</button></span>`}</div>` }).join("") || "<div class='empty'>अभी कोई नहीं</div>"}</div>`;
+    ${u.role === "owner" || u.role === "off" || u.role === "pending" ? "" : `<span class="seg" style="width:100%;margin:0">${RG.map(([r, l]) => `<button data-ug="${u.id}" data-g="${r}" class="${rg === r ? "on" : ""}" style="padding:3px 7px;font-size:12px">${l}</button>`).join("")}<button data-up="${u.id}" style="padding:3px 7px;font-size:12px">🔁 नया पिन</button></span><span class="seg" style="width:100%;margin:0">${[[1, "🔔 सिर्फ़ एक घंटी (सायरन नहीं)"], [0, "🚨 तेज़ आवाज़ / सायरन"]].map(([v, l]) => `<button data-ld="${u.id}" data-v="${v}" class="${softOf(u) === !!v ? "on" : ""}" style="padding:3px 7px;font-size:12px">${l}</button>`).join("")}</span>`}</div>` }).join("") || "<div class='empty'>अभी कोई नहीं</div>"}</div>`;
   const load = async () => { try { L = await fsQuery({ from: [{ collectionId: "staff" }], limit: 200 }); show() } catch (e) { $("#tl", b).textContent = "सूची नहीं खुली" } };
   if (DB.mode === "fs") await load(); else { L = LS.get("mr_demo_staff", []); show() }
   b.onclick = async e => {
     const mr = e.target.closest("[data-mr]"); if (mr) { $$("#mtr button", b).forEach(x => x.classList.toggle("on", x === mr)); return }
     if (e.target.closest("#mtgo")) return mateCreate(b, () => DB.mode === "fs" ? load() : (L = LS.get("mr_demo_staff", []), show()));
     const up = e.target.closest("[data-up]"); if (up) { const u = L.find(x => x.id === up.dataset.up); if (u && confirm(u.name + " को नया पिन दें? पुराना पिन बंद हो जाएगा।")) mateRepin(u, load).catch(er => toast("नहीं हुआ")); return }
+    const ld = e.target.closest("[data-ld]"); if (ld) { const sf = ld.dataset.v === "1"; try { await fs("PATCH", `/staff/${ld.dataset.ld}?updateMask.fieldPaths=soft`, { fields: encF({ soft: sf }) }); L.find(u => u.id === ld.dataset.ld).soft = sf; show(); toast(sf ? "🔔 अब सिर्फ़ एक घंटी (उनका ऐप दोबारा खुलने पर)" : "🚨 तेज़ आवाज़ चालू") } catch (er) { toast("नहीं बदला") } return }
     const g = e.target.closest("[data-ug]"); if (g) { try { await fs("PATCH", `/staff/${g.dataset.ug}?updateMask.fieldPaths=ring`, { fields: encF({ ring: g.dataset.g }) }); L.find(u => u.id === g.dataset.ug).ring = g.dataset.g; show(); toast("घंटी बदली ✔ (उनका ऐप दोबारा खुलने पर)") } catch (er) { toast("नहीं बदला") } return }
     const x = e.target.closest("[data-u]"); if (!x) return; try { await fs("PATCH", `/staff/${x.dataset.u}?updateMask.fieldPaths=role`, { fields: encF({ role: x.dataset.r }) }); L.find(u => u.id === x.dataset.u).role = x.dataset.r; show(); toast("बदल दिया ✔") } catch (er) { toast("नहीं बदला") } };
 }
+/* 🔕 योजना-23 (विक्रम जी: "कैलाश भाई को डिस्टर्ब नहीं, सिर्फ़ एक बीप — iPhone जैसी"): साथी = डिफ़ॉल्ट सिर्फ़ एक घंटी; डायरेक्टर 👥 टीम में बदल सकते हैं (staff.soft) */
+function softOf(u) { return typeof u.soft === "boolean" ? u.soft : u.role === "saathi" }
 async function boot() {
   if (DB.mode === "local") { DB.start(); draw(); if (ME && (ME.role === "owner" || ME.role === "manager")) custLoad().then(draw).catch(() => { }); return ME && autoPacks() }
   if (!AUTH.u) return fsLogin();
@@ -225,7 +228,7 @@ async function boot() {
     /* 🔁 योजना-22 (कैलाश भाई): डायरेक्टर ने "नया पिन" दिया तो पुराना खाता off + moved — पुराने लॉगिन से कुछ नहीं दिखता था (न काम, न वॉकी) और गलती से मैनेजर वाला खाली रूप दिखता था। अब साफ़ बताकर नए पिन पर लाओ */
     if (st.role === "off" && st.moved) { const P = NAT(); try { P && P.ringStop(); P && P.authClear() } catch (e) { } AUTH.out(); ME = null; LS.set("mr_me", null);
       return fsLogin("🔁 " + (st.name || "") + ", आपका नया पिन बन चुका है — विक्रम जी ने WhatsApp पर भेजा है। नंबर डालकर वही नया पिन डालें (पुराना पिन अब बंद है)।") }
-    ME = { name: st.name, role: st.role, uid: AUTH.u.uid, ring: st.ring || "" }; LS.set("mr_me", ME)
+    ME = { name: st.name, role: st.role, uid: AUTH.u.uid, ring: st.ring || "", soft: softOf(st) }; LS.set("mr_me", ME)
   } catch (e) { if (!AUTH.u) return fsLogin("लॉगिन पुराना हो गया — दोबारा पिन डालें"); if (!ME) { $("#pg").innerHTML = `<div class="empty">⚠ खाता खुल नहीं पाया<br><b style="color:#b91c1c">${E(AERR(e.message))}</b><br><br><button class="btn" onclick="boot()">🔄 फिर कोशिश</button> <button class="btn gh" onclick="logout()">दोबारा लॉगिन</button></div>`; return } }
   if (ME.role === "saathi") { native(); return saathiHome() } /* 📋 रसोई से बाहर के साथी: सिर्फ़ "हमारी टीम के काम" */
   if (!ROLES[ME.role]) return pendingScreen();
