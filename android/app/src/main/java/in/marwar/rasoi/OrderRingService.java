@@ -405,6 +405,8 @@ public class OrderRingService extends Service {
         SharedPreferences kp = getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
         f.put("ver", Fs.str(ver(this))).put("kn", Fs.intv(kp.getInt("kn", 0))).put("kun", Fs.intv(kp.getInt("kun", 0))).put("kul", Fs.intv(kp.getInt("kul", 0)))
                 .put("kua", Fs.intv(kp.getLong("kua", 0))).put("kq", Fs.intv(kMode)).put("ph", Fs.str(myPh()));
+        /* योजना-25: dev पूरा दोबारा लिखा जाता है — वेब की em (असली लॉगिन-ईमेल) यहाँ भी, वरना 10 मि में मिट जाती; VBE इसी से काम भेजता है */
+        try { String tem = Fs.email(this); if (tem.length() == 0) tem = prefs(this).getString("em", ""); if (tem.length() > 0) f.put("em", Fs.str(tem.trim().toLowerCase())).put("wts", Fs.intv(now)); } catch (Exception ignore) { }
         JSONArray w = new JSONArray().put(new JSONObject().put("update", new JSONObject().put("name", Fs.docPath(this, "dev/" + Fs.uid(this))).put("fields", f)));
         Fs.commit(this, w);
     }
