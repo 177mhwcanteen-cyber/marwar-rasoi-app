@@ -1,10 +1,10 @@
 /* 🛡️ ऐप-पहरेदार (Sentry) — 177 MH ऐप के se-watch.js से लिया। किसी भी फोन में ऐप की गलती आए तो रिपोर्ट विक्रम जी के Sentry में
-   (अभी 177 वाले ही प्रोजेक्ट mh177-canteen में जाती है, टैग app=marwar-rasoi / logger "rasoi" से अलग दिखती है — रसोई का अलग प्रोजेक्ट बने तो नीचे DSN बदलें)
+   (06-12-2026 से अपना project: Sentry org vbe-46 → marwar-rasoi; टैग app=marwar-rasoi वैसा ही)
    • कोई ग्राहक/बिल/रकम/मोबाइल नंबर नहीं भेजा जाता — सिर्फ़ गलती का संदेश, कौन-सी स्क्रीन, ऐप का वर्ज़न, फोन का प्रकार
    • एक फोन से एक बार में ज़्यादा से ज़्यादा 15 रिपोर्ट, एक जैसी गलती एक ही बार; टेस्ट/लोकल/डेमो पर बंद; बिना SDK */
 (function(){
 "use strict";
-const DSN={host:"o4512374822797312.ingest.us.sentry.io",pid:"4512374836559872",key:"43706bc0b739a0a6488a0f0f4b609736"};
+const DSN={host:"o4512552656044032.ingest.us.sentry.io",pid:"4512553568370688",key:"f9ac89b57da3b97d249068bd7fcf8d4c"};/* 06-12: अपना project vbe-46/marwar-rasoi (पहले 177 का vbe-tt/mh177-canteen) */
 const off=/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname)||/[?&]nowatch/.test(location.search);
 const seen={};let sent=0;const crumbs=[];
 const uid=()=>([1e7]+1e3+4e3+8e3+1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)).replace(/-/g,"");
