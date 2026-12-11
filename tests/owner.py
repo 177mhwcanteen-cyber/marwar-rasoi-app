@@ -129,6 +129,10 @@ async def main():
             await s.click("#psgo"); await s.wait_for_timeout(300); ok(await s.locator(".psr:not(.ok)").count() == 0 and "फोन तैयार" in await s.inner_text("#sheet"), "सब ठीक करें"); await s.click("#sheet .sx")
         await s.evaluate("delete window.Capacitor; ME={name:'विक्रम जी',role:'owner'};LS.set('mr_me',ME);COL('dev').add({name:'स्वरूप सा',role:'manager',ts:Date.now()-3600e3,notif:true,loc:false,gps:true,mic:true,cam:true,batt:true,fsi:true,bl:40,track:false});TAB='more';draw()")
         await s.click('[data-a="devs"]'); await s.wait_for_timeout(300); t = await s.inner_text("#sheet"); ok("स्वरूप सा" in t and "घंटे पहले" in t and "लोकेशन नहीं जा रही" in t, "डायरेक्टर: टीम के फोन — " + t[:200]); await s.screenshot(path=SH + "/rasoi-devs.png"); await s.click("#sheet .sx")
+        # 11-12: खाता है पर फ़ोन पर कभी लॉगिन नहीं (स्वरूप जी जैसा) + पुरानी APK पर "नई डालें"
+        await s.evaluate("LS.set('mr_demo_staff',[{id:'u9',name:'मनोज भाई',role:'saathi',phone:'8696283600'},{id:'u8',name:'पुराना खाता',role:'off',moved:'u9'}]);COL('dev').set('dA',{name:'दिनेश जी',role:'saathi',ts:Date.now()-60e3,ver:'1.62',notif:true,batt:true,fsi:true,loc:true,gps:true,mic:true,cam:true});COL('dev').set('dB',{name:'कैलाश भाई',role:'saathi',ts:Date.now()-60e3,ver:'1.71',notif:true,batt:true,fsi:true,loc:true,gps:true,mic:true,cam:true});draw()")
+        await s.click('[data-a="devs"]'); await s.wait_for_timeout(400); t = await s.inner_text("#sheet")
+        ok("कभी नहीं खुला" in t and "मनोज भाई" in t and "पुराना खाता" not in t.split("कभी नहीं खुला")[1].split("दिनेश")[0] and "1.62 — नई 1.71 डालें" in t and "1.71 — नई" not in t, "डायरेक्टर: बिना लॉगिन वाला खाता + पुरानी APK — " + t[:300]); await s.click("#sheet .sx")
         # 🔐 ग्राहक-खाते: CSV में पासवर्ड/रेटिंग → कार्ड पर + WhatsApp संदेश; JSON → cacc (नकली डेटा)
         import tempfile, json as _j
         tdir = tempfile.mkdtemp(); csvp = tdir + "/c.csv"; jp = tdir + "/a.json"
