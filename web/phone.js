@@ -44,3 +44,20 @@ function hbSet(t, k) { let el = document.getElementById("hbar"); if (!t) { if (e
   el.textContent = t; el.onclick = () => k === "apk" ? (location.href = APK_URL) : phoneSetup(false) }
 setInterval(() => healthBar().catch(() => 0), 60000); setTimeout(() => healthBar().catch(() => 0), 6000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => healthBar().catch(() => 0), 1200) });
+
+/* 🛡️ 11-12: Firebase में कौन-से नियम चालू हैं — डायरेक्टर के अपने खाते से पढ़कर (बाहर से v14/v15 अलग नहीं दिखते)।
+   vm की अपनी पढ़ाई चले = v15 · tkh चले = v14 · नहीं तो 13 (या पहले)। 6 घंटे में एक बार; कुछ लिखता नहीं। */
+const RULES_NEW = 15, RULES_URL = "https://raw.githubusercontent.com/177mhwcanteen-cyber/marwar-rasoi-app/main/firestore.rules";
+async function rulesVer(force) { if (!ME || ME.role !== "owner" || DB.mode !== "fs") return 0;
+  const c = LS.get("mr_rv", null); if (!force && c && now() - c.ts < 6 * 3600e3) return c.v;
+  const can = async (col, w) => { try { await fsQuery(Object.assign({ from: [{ collectionId: col }], limit: 1 }, w ? { where: { fieldFilter: { field: { fieldPath: w[0] }, op: "EQUAL", value: { stringValue: w[1] } } } } : {})); return true } catch (e) { if (e.code === 403) return false; throw e } };
+  let v; try { v = await can("vm", ["to", "owner"]) ? 15 : await can("tkh") ? 14 : 13 } catch (e) { return c ? c.v : 0 }
+  LS.set("mr_rv", { v, ts: now() }); return v }
+async function rulesSheet() { const b = sheet(`<h3>🛡️ Firebase नियम</h3><div id="rvl" class="empty">⏳ जाँच रहे हैं…</div>`);
+  const v = await rulesVer(true).catch(() => 0); MORE.rv = v || MORE.rv;
+  $("#rvl", b).outerHTML = `<div id="rvl">${!v ? `<div class="empty">नेट नहीं — बाद में देखें</div>` : v >= RULES_NEW ? `<div class="empty">✅ नियम v${v} चालू हैं — सब ठीक, कुछ नहीं करना।</div>` : `<p class="hint" style="color:#b91c1c;font-weight:700">अभी Firebase में v${v} (या उससे पुराने) नियम चालू हैं। नए v${RULES_NEW} के बिना 🔒 निजी वॉकी नहीं चलेगा।</p>
+    <ol class="hint" style="padding-left:20px;line-height:1.7"><li>नीचे "📋 नियम कॉपी करें" दबाएँ</li><li>console.firebase.google.com → प्रोजेक्ट <b>marwar-rasoi-24d56</b> → Firestore Database → <b>Rules</b></li><li>पुराना सब हटाकर पेस्ट करें → <b>Publish</b></li><li>वापस आकर "फिर जाँचें" दबाएँ</li></ol>
+    <button class="btn big" id="rvcp">📋 नियम कॉपी करें</button><button class="btn" id="rvop" style="margin-top:6px">🌐 Firebase कंसोल खोलें</button><button class="btn" id="rvre" style="margin-top:6px">🔁 फिर जाँचें</button><p class="hint">Spark मुफ़्त प्लान में ही — कुछ ख़र्च नहीं।</p>`}</div>`;
+  b.onclick = async e => { if (e.target.closest("#rvre")) { LS.set("mr_rv", null); closeSheet(); return rulesSheet() }
+    if (e.target.closest("#rvop")) return open("https://console.firebase.google.com/project/marwar-rasoi-24d56/firestore/rules", "_blank");
+    if (e.target.closest("#rvcp")) { try { const t = await (await fetch(RULES_URL + "?t=" + now(), { cache: "no-store" })).text(); if (!/rules_version/.test(t)) throw 0; await navigator.clipboard.writeText(t); toast("✅ नियम कॉपी हो गए — कंसोल में पेस्ट करें") } catch (er) { open(RULES_URL, "_blank"); toast("नियम का पन्ना खुला — सब चुनकर कॉपी करें") } } } }

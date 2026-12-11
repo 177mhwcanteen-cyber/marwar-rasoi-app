@@ -9,6 +9,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 B = "http://127.0.0.1:8823/"
 OWNER = "9509553600@marwar-rasoi.app"; DIR = "marwarrasoimr@gmail.com"; VER, SENT = set(), []
 USERS, DOCS, FAIL = {}, {}, set()  # email → {pw, uid} ; "orders/id" → fields
+RV = [15]  # नकली Firebase में चालू नियमों का वर्ज़न (11-12: डायरेक्टर का 🛡️ जाँच)
 def ok(c, m):
     if not c: print("❌", m); os._exit(1)
 def sv(f, k): v = (f or {}).get(k, {}); return v.get("stringValue", v.get("integerValue"))
@@ -34,6 +35,7 @@ async def fake(route):
     if path == ":runQuery":
         col = body["structuredQuery"]["from"][0]["collectionId"]
         if (col == "orders" and not is_staff) or (col == "staff" and not is_owner): return await J([{"error": {"message": "PERMISSION_DENIED"}}], 403)
+        if (col == "vm" and RV[0] < 15) or (col == "tkh" and RV[0] < 14): return await J([{"error": {"message": "PERMISSION_DENIED"}}], 403)
         if col in ("tkaam", "tvisit", "tmsg", "tprof") and not is_owner:  # नियम v12/v13: साथी सिर्फ़ em == अपना लॉगिन, और क्वेरी में यही शर्त हो
             w = ((body["structuredQuery"].get("where") or {}).get("fieldFilter") or {})
             if not email or w.get("field", {}).get("fieldPath") != "em" or w.get("value", {}).get("stringValue") != email: return await J([{"error": {"message": "PERMISSION_DENIED"}}], 403)
@@ -230,6 +232,12 @@ async def main():
         await dr.fill("#dk", "abc123"); await dr.click("#dgo"); await dr.wait_for_function("document.querySelector('#derr').textContent.includes('पुष्टि')"); ok(SENT == [DIR] and "staff/" + USERS[DIR]["uid"] not in DOCS, "बिना पुष्टि: लिंक गया, खाता नहीं खुला")
         VER.add(DIR); await dr.click("#dgo"); await dr.wait_for_selector("#nm"); await dr.fill("#nm", "विक्रम जी"); await dr.click("#nmo"); await dr.wait_for_timeout(500)
         ok(sv(DOCS["staff/" + USERS[DIR]["uid"]], "role") == "owner", "पुष्टि के बाद: डायरेक्टर")
+        # 🛡️ 11-12: डायरेक्टर के ऐप में चालू नियमों का वर्ज़न — v14 पर लाल पट्टी, v15 पर ✓
+        RV[0] = 14; await ow.evaluate("closeSheet();LS.set('mr_rv',null);MORE.ts=0;MORE.rv=0;TAB='more';draw()"); await ow.wait_for_selector("#rvbar", timeout=5000)
+        ok("v14" in await ow.inner_text("#rvbar"), "v14: ☰ और में लाल पट्टी"); await ow.click("#rvbar"); await ow.wait_for_selector("#rvcp"); ok("marwar-rasoi-24d56" in await ow.inner_text("#sheet"), "नियम की शीट: कदम"); await ow.screenshot(path=SH + "/rasoi-rules-old.png")
+        RV[0] = 13; await ow.click("#rvre"); await ow.wait_for_selector("#rvcp"); ok("v13" in await ow.inner_text("#sheet"), "v13 पहचाना"); await ow.click("#sheet .sx")
+        RV[0] = 15; await ow.evaluate("LS.set('mr_rv',null);MORE.ts=0;draw()"); await ow.wait_for_function("MORE.rv===15"); await ow.wait_for_timeout(200)
+        ok(await ow.locator("#rvbar").count() == 0 and "v15 ✓" in await ow.inner_text("#pg"), "v15: पट्टी नहीं, ✓")
         ok(not errs, "JS error: " + "; ".join(errs)); await b.close()
     print("✅ मारवाड़ रसोई: असली मोड (Firestore) पास")
 asyncio.run(main())
