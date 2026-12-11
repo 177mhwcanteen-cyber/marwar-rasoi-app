@@ -36,6 +36,8 @@ const APK_URL = "https://github.com/177mhwcanteen-cyber/marwar-rasoi-app/release
 async function healthBar() { if (!ME || ME.role === "owner" || ME.role === "pending" || ME.role === "off" || DB.mode === "local") return hbSet("");
   const P = NAT(); if (!P) return hbSet("📲 यह ऐप वेब में खुला है — घंटी नहीं बजेगी। VBE मारवाड़ APK डालें", "apk");
   if (!P.voice) return hbSet("⬆️ पुरानी APK — नई डालें, वरना काम/संदेश की घंटी पूरी नहीं बजेगी", "apk");
+  /* 11-12 (दिनेश जी 1.62, पिंटू भाई): voice वाली पर पुरानी APK भी पकड़ें — फ़ोन की APK का वर्ज़न बनाम GitHub की सबसे नई */
+  const [mine, top] = await Promise.all([apkMine(), apkTop()]); if (mine && top && verCmp(mine, top) < 0) return hbSet(`⬆️ आपकी APK ${mine} पुरानी है — नई ${top} डालें (दबाएँ)`, "apk");
   let S = null; try { S = await P.permAll() } catch (e) { } if (!S) return hbSet("");
   const m = []; if (!S.notif) m.push("🔔 सूचना बंद"); if (!S.batt) m.push("🔋 बैटरी-बचत चालू"); if (S.fsi === false) m.push("📱 पूरी स्क्रीन बंद");
   hbSet(m.length ? "⚠ घंटी नहीं बजेगी: " + m.join(" · ") + " — दबाकर ठीक करें" : "", "fix") }
@@ -61,3 +63,8 @@ async function rulesSheet() { const b = sheet(`<h3>🛡️ Firebase नियम
   b.onclick = async e => { if (e.target.closest("#rvre")) { LS.set("mr_rv", null); closeSheet(); return rulesSheet() }
     if (e.target.closest("#rvop")) return open("https://console.firebase.google.com/project/marwar-rasoi-24d56/firestore/rules", "_blank");
     if (e.target.closest("#rvcp")) { try { const t = await (await fetch(RULES_URL + "?t=" + now(), { cache: "no-store" })).text(); if (!/rules_version/.test(t)) throw 0; await navigator.clipboard.writeText(t); toast("✅ नियम कॉपी हो गए — कंसोल में पेस्ट करें") } catch (er) { open(RULES_URL, "_blank"); toast("नियम का पन्ना खुला — सब चुनकर कॉपी करें") } } } }
+
+/* 📦 इस फ़ोन की APK का वर्ज़न (Capacitor App) और GitHub पर सबसे नई (12 घंटे में एक बार पूछें; नेट न हो तो पिछला) */
+async function apkMine() { try { const A = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App; return A && A.getInfo ? String((await A.getInfo()).version || "") : "" } catch (e) { return "" } }
+async function apkTop() { const c = LS.get("mr_apktop", null); if (c && now() - c.ts < 12 * 3600e3) return c.v;
+  try { const j = await (await fetch("https://api.github.com/repos/177mhwcanteen-cyber/marwar-rasoi-app/releases/latest", { cache: "no-store" })).json(); const v = (String(j.tag_name || "").match(/v(\d+\.\d+)/) || [])[1] || ""; if (v) LS.set("mr_apktop", { v, ts: now() }); return v || (c ? c.v : "") } catch (e) { return c ? c.v : "" } }

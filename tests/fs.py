@@ -148,6 +148,10 @@ async def main():
         ok(sv(DOCS.get("tkr/k2_old1", {}), "em") == KB and await kb.evaluate("LS.get('mr_drop',[]).length") == 0, "योजना-29: कतार का जवाब अभी वाले खाते से")
         n0 = sum(1 for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "ans") == "seen"); await kb.evaluate("LS.set('mr_seen',{k2:Date.now(),k3:Date.now(),k4:Date.now()}); dinSeen(); flushOut()"); await kb.wait_for_timeout(600)
         ok(sum(1 for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "ans") == "seen") > n0, "योजना-29: खाते के हिसाब से 'देखा' दोबारा गया")
+        # 11-12: voice वाली पर पुरानी APK (दिनेश जी 1.62) — साथी के ऐप में लाल पट्टी "नई डालें"; सबसे नई हो तो नहीं
+        cap = "window.Capacitor={isNativePlatform:()=>true,Plugins:{App:{getInfo:async()=>({version:'%s'})},BtPrinter:{voice:async()=>({}),permAll:async()=>({notif:true,batt:true,fsi:true})}}};LS.set('mr_apktop',{v:'1.71',ts:Date.now()})"
+        await kb.evaluate(cap % "1.62"); await kb.evaluate("healthBar()"); t = await kb.evaluate("(document.getElementById('hbar')||{}).textContent||''"); ok("1.62" in t and "1.71" in t, "पुरानी APK की पट्टी: " + t)
+        await kb.evaluate(cap % "1.71"); await kb.evaluate("healthBar()"); ok(await kb.evaluate("!document.getElementById('hbar')"), "सबसे नई APK: पट्टी नहीं"); await kb.evaluate("delete window.Capacitor")
         await kb.screenshot(path=SH + "/rasoi-din.png", full_page=True)
         # चरण D: ⭐ मेरा हाल (VBE का गिना tprof)
         await ow.evaluate(f"""fsSet('tprof','9414000000',{{em:'{KB}',n:'कैलाश भाई',today:35,goal:100,tot:620,level:{{n:'कर्मठ',ic:'🔨',next:880,nn:'पक्का',pc:12}},streak:4,week:[{{d:'{TD}',s:35}}],done30:[{{t:'RO की सर्विस',unit:'177 MH',doneAt:Date.now(),stars:20}}],ontime:{{d:4,n:5}},rank:{{pos:4,of:6,top:[{{n:'मनोज भाई',s:120}},{{n:'दिनेश जी',s:90}},{{n:'स्वरूप जी',s:70}}],gap:15}},tip:'सबसे पुराना काम पहले: कपिल जी से चेक लाना',badges:['🔥 7 दिन की लड़ी'],open:1,mt:Date.now()}})""")
