@@ -11,7 +11,8 @@ function qSend(col, id, doc) { const q = LS.get("mr_out", []); q.push({ col, id,
 async function flushOut() {
   if (OUT.busy || DB.mode !== "fs") { if (DB.mode !== "fs") LS.set("mr_out", []); return }
   OUT.busy = true; let q = LS.get("mr_out", []);
-  try { while (q.length) { const x = q[0]; try { await fsSet(x.col, x.id, x.doc) } catch (e) { if (e.code === 403 || e.code === 400) { q.shift(); LS.set("mr_out", q); continue } break } q.shift(); LS.set("mr_out", q) } }
+  try { while (q.length) { const x = q[0]; if (x.col === "tkr" && x.doc && kmEm()) x.doc.em = kmEm(); /* योजना-29: कतार में पड़ा जवाब अभी वाले खाते से जाए, वरना नियम 403 देकर उसे गिरा देता था */
+      try { await fsSet(x.col, x.id, x.doc) } catch (e) { if (e.code === 403 || e.code === 400) { const d = LS.get("mr_drop", []); d.push({ col: x.col, id: x.id, code: e.code, at: Date.now() }); LS.set("mr_drop", d.slice(-50)); q.shift(); LS.set("mr_out", q); continue } break } q.shift(); LS.set("mr_out", q) } }
   finally { OUT.busy = false } const h = $("#outq"); if (h) h.outerHTML = outBar() }
 const outBar = () => { const n = LS.get("mr_out", []).length; return `<div id="outq">${n ? `<div class="tkrej" style="background:#fef3c7;color:#92400e">⏳ ${n} जवाब भेजना बाकी — नेट आते ही अपने-आप चले जाएँगे</div>` : ""}</div>` };
 addEventListener("online", () => flushOut()); setInterval(() => flushOut(), 30000);
@@ -37,7 +38,8 @@ function dinNew() {
 const isFresh = key => (DIN.fresh || []).includes(key);
 /* ── देखा (एक बार) ── */
 function dinSeen() { if (DB.mode !== "fs") return; const S = LS.get("mr_seen", {}); let ch = false; kNat(kmOpen().map(kKey));
-  kmOpen().forEach(k => { if (S[k.id]) return; S[k.id] = now(); ch = true; const at = now(); qSend("tkr", k.id.slice(0, 60) + "_s" + at.toString(36), { kid: k.id, em: kmEm(), ans: "seen", at, by: ME.name }) });
+  /* योजना-29 (VBE, 11-12): "देखा" खाते के हिसाब से — नया पिन/नया खाता (जैसे 8107093001.2@) बने तो पुराने खाते की रसीद गिनी नहीं जाती थी */
+  const me = kmEm(); kmOpen().forEach(k => { const sk = me + "|" + k.id; if (S[sk]) return; S[sk] = now(); ch = true; const at = now(); qSend("tkr", k.id.slice(0, 60) + "_s" + at.toString(36), { kid: k.id, em: kmEm(), ans: "seen", at, by: ME.name }) });
   if (ch) LS.set("mr_seen", S) }
 /* ── समय-सीमा और उम्र ── */
 function dueText(k) { if (!k.due) return ""; const d = Math.round((new Date(k.due + "T00:00") - new Date(today0())) / 864e5), tm = k.time ? (+k.time.split(":")[0] % 12 || 12) + (k.time.split(":")[1] !== "00" ? ":" + k.time.split(":")[1] : "") + " बजे" : "";
