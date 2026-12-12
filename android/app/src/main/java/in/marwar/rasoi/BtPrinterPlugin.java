@@ -448,6 +448,7 @@ public class BtPrinterPlugin extends Plugin {
         e.putString("pid", call.getString("pid", ""));
         e.putInt("every", call.getInt("every", 20));
         e.putInt("wait", call.getInt("wait", 0)); // मालिक: इतने सेकंड बाद ही घंटी
+        e.putBoolean("ownLoud", call.getBoolean("ownLoud", false)); // 🔔 12-12: मालिक के फ़ोन पर भी पूरी घंटी (बीप नहीं)
         e.putBoolean("soft", call.getBoolean("soft", false)); // 🔕 योजना-23: सिर्फ़ एक घंटी, सायरन नहीं
         e.putInt("late", call.getInt("late", 0)); // 🔔 योजना-18: वेटर = मैनेजर इतने सेकंड में न उठाए तो ऑनलाइन/नए ऑर्डर पर भी घंटी
         e.putInt("open", call.getInt("open", -1));

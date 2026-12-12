@@ -312,7 +312,8 @@ public class OrderRingService extends Service {
             return;
         }
         /* 🔕 योजना-22 (विक्रम जी 04-12: "मेरे फ़ोन पर सायरन नहीं, ऑर्डर न उठे तो सिर्फ़ बीप"): मालिक = छोटी बीप (2 मि में एक बार) + चुप सूचना */
-        if (p.getInt("wait", 0) > 0) {
+        /* 🔔 12-12 विक्रम जी: "पूरी घंटी" — ownLoud हो तो मालिक के फ़ोन पर भी (2 मि बाद) बाकी फ़ोनों जैसी पूरी घंटी; संदेश/काम की आवाज़ पहले जैसी नरम */
+        if (p.getInt("wait", 0) > 0 && !p.getBoolean("ownLoud", false)) {
             if (ringing) stopSound();
             if (t - ownBeepAt > 120000L) { ownBeepAt = t; ownNote("🛵 " + loud.size() + " ऑर्डर " + (p.getInt("wait", 0) / 60) + "+ मि से किसी ने नहीं उठाया", "मैनेजर को कॉल करें — VBE मारवाड़ खोलकर देखें", 13); beep(); }
             return;
