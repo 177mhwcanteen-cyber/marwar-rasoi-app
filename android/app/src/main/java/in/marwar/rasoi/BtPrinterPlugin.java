@@ -457,6 +457,8 @@ public class BtPrinterPlugin extends Plugin {
         e.putBoolean("orders", call.getBoolean("orders", true)); // वाइस शेफ: ऑर्डर की घंटी नहीं, सिर्फ़ रिमाइंडर
         e.putString("role", call.getString("role", ""));
         e.putString("em", call.getString("em", ""));
+        e.putString("mhPid", call.getString("mhPid", "")); // 🛒 12-12: 177 कैंटीन का प्रोजेक्ट (pub/ot_ पढ़ने को)
+        e.putString("mhKey", call.getString("mhKey", ""));
         e.putString("rk", call.getString("rk", "all")); // 🔔 all = हर ऑर्डर (मैनेजर) · call = सिर्फ़ टेबल की पुकार (वेटर) · none // 📋 हमारी टीम के काम: इस फोन वाले का लॉगिन (मोबाइल@marwar-rasoi.app)
         String tone = call.getString("tone", "");
         if (tone != null && tone.length() > 0) e.putString("tone", tone);

@@ -153,6 +153,15 @@ async def main():
         # ✏️ ग्राहक ने नाम ठीक किया → डायरेक्टर "✅ सही" → सूची + संदेश + खाते में नया नाम
         await s.evaluate("COL('cname').add({m:'9000011111',n:'Hav Test Jawan',old:'Test Jawan'})"); await s.click('[data-a="cust"]'); await s.wait_for_selector("[data-nmy]"); ok("Hav Test Jawan" in await s.inner_text("#sheet"), "नाम-सुधार दिखा")
         await s.click("[data-nmy]"); await s.wait_for_timeout(600); ok(await s.evaluate("CU.by['9000011111'].n") == "Hav Test Jawan" and await s.evaluate("(async()=>{const h=await sha256('mr|9000011111|abc234');return LS.get('mr_c_cacc',[]).find(y=>y.id===h).n})()") == "Hav Test Jawan" and await s.locator("[data-nmy]").count() == 0, "नाम तीनों जगह बदला"); await s.click("#sheet .sx")
+        # 🛒 177 का ऑर्डर रसोई ऐप में (12-12): अलग हिस्सा, बिक्री/रिपोर्ट में नहीं; ✅ स्वीकार → x177 · 🏨 रसोई का हाल
+        await s.evaluate("(async()=>{await DB.add({kind:'order',type:'delivery',table:0,by:'customer',name:'Test 177',phone:'9000000177',addr:'MH',total:250,items:[{id:'g1',n:'Maggi',q:2,s:125,u:''}],note:'🛒177abc · 🛒 177 MH Canteen'});await DB.add({kind:'order',type:'parcel',table:0,by:'विक्रम जी',total:120,items:[{id:'x',n:'Dal',q:1,s:120}],note:''});await COL('stock').add({t:'out',by:'स्वरूप सा',items:[{id:'r23',n:'रिफाइंड तेल',u:'L',q:2}]});await COL('galla').add({t:'out',amt:300,cat:'साथी को एडवांस / तनख्वाह',who:'रमेश',by:'विक्रम जी'});TAB='orders';draw()})()")
+        await s.wait_for_timeout(900); t = await s.inner_text("#pg"); ok("177 कैंटीन के नए ऑर्डर" in t and "Maggi" in t, "177 का हिस्सा दिखा: " + t[:300])
+        ok(await s.evaluate("ALL.every(o=>!is177(o))&&X177.length===1"), "177 वाला बिक्री (ALL) से बाहर")
+        await s.click('[data-a="a177"]'); await s.wait_for_timeout(600); ok(await s.evaluate("X177[0].status==='x177'&&X177[0].aby==='विक्रम जी'"), "✅ स्वीकार → x177")
+        await s.evaluate("TAB='more';draw()"); await s.click('[data-a="rhaal"]'); await s.wait_for_selector("#rhl:not(.empty)"); t = await s.inner_text("#rhl")
+        ok("आए 1" in t and "स्वीकार 1" in t and "रिफाइंड तेल" in t and "2 L" in t and "रमेश" in t and "₹300" in t, "रसोई का हाल: " + t[:400])
+        await s.screenshot(path=SH + "/rasoi-haal.png"); await s.click("#sheet .sx")
+        ok(await s.evaluate("document.getElementById('obar')===null"), "डेमो में मैनेजर पट्टी नहीं")
         ok(not errs, "JS error: " + "; ".join(errs)); await b.close()
     print("✅ मारवाड़ रसोई: डायरेक्टर के औज़ार पास")
 asyncio.run(main())

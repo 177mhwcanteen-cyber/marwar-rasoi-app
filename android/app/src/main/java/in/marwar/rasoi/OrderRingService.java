@@ -249,6 +249,59 @@ public class OrderRingService extends Service {
         return "";
     }
 
+    /** "🛒177<id>…" में से 177 के ऑर्डर की id */
+    static String mhIdOf(String note) {
+        StringBuilder b = new StringBuilder();
+        for (int k = "🛒177".length(); note != null && k < note.length() && b.length() < 40; k++) {
+            char ch = note.charAt(k);
+            if (Character.isLetterOrDigit(ch) && ch < 128) b.append(ch); else break;
+        }
+        return b.toString();
+    }
+
+    private final Set<String> mhDone = new HashSet<>();
+    private final java.util.Map<String, Long> mhAt = new java.util.HashMap<>();
+    private final java.util.Map<String, Boolean> mhNew = new java.util.HashMap<>();
+
+    /** 177 कैंटीन में यह ऑर्डर अब भी नया? (177 का pub/ot_<id> — सबको पढ़ने खुला) — हर ऑर्डर 30 सेकंड में एक बार।
+        नहीं मिला / नेट नहीं = नया मानो (बजने दो)। उठ चुका → यहाँ की नकल "x177" (सूची से हटे, किसी फ़ोन पर न बजे)। */
+    private boolean mhStillNew(SharedPreferences p, String myId, String mid) {
+        if (mid.length() == 0) return true;
+        if (mhDone.contains(mid)) return false;
+        long t = System.currentTimeMillis();
+        Long at = mhAt.get(mid);
+        if (at != null && t - at < 30000L && mhNew.containsKey(mid)) return mhNew.get(mid);
+        mhAt.put(mid, t);
+        String mp = p.getString("mhPid", ""), mk = p.getString("mhKey", "");
+        if (mp.length() == 0 || mk.length() == 0) return true;
+        boolean isNew = true;
+        String st = "";
+        try {
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://firestore.googleapis.com/v1/projects/" + mp
+                    + "/databases/(default)/documents/pub/ot_" + java.net.URLEncoder.encode(mid, "UTF-8") + "?key=" + java.net.URLEncoder.encode(mk, "UTF-8")).openConnection();
+            h.setConnectTimeout(12000);
+            h.setReadTimeout(15000);
+            if (h.getResponseCode() < 400) {
+                JSONObject j = new JSONObject(Fs.readAll(h.getInputStream()));
+                JSONObject f = j.optJSONObject("fields");
+                st = f == null ? "" : sv(f, "st");
+                isNew = st.length() == 0 || "new".equals(st);
+            }
+        } catch (Exception ignore) { }
+        mhNew.put(mid, isNew);
+        if (!isNew) {
+            mhDone.add(mid);
+            if (mhDone.size() > 300) mhDone.clear();
+            try {
+                JSONObject fl = new JSONObject().put("status", Fs.str("x177")).put("aby", Fs.str("177 कैंटीन")).put("mhSt", Fs.str(st)).put("ats", Fs.intv(t)).put("ut", Fs.intv(t));
+                JSONObject w = new JSONObject().put("update", new JSONObject().put("name", Fs.docPath(this, "orders/" + myId)).put("fields", fl))
+                        .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("status").put("aby").put("mhSt").put("ats").put("ut")));
+                Fs.commit(this, new JSONArray().put(w));
+            } catch (Exception ignore) { }
+        }
+        return isNew;
+    }
+
     private void poll() throws Exception {
         SharedPreferences p = prefs(this);
         String pid = p.getString("pid", "");
@@ -270,6 +323,14 @@ public class OrderRingService extends Service {
             // 🔔 16-11 (विक्रम जी): ऑनलाइन/नए ऑर्डर सिर्फ़ मैनेजर (rk=all); वेटर (rk=call) = सिर्फ़ टेबल की पुकार 💧🙋🧾
             String rk = p.getString("rk", "all");
             if ("none".equals(rk)) continue;
+            // 🛒 12-12 दोपहर (विक्रम जी): 177 कैंटीन के ऑर्डर की नकल (नोट "🛒177<177 id>") — मैनेजर/मालिक पर; वेटर पर नहीं।
+            // 177 कैंटीन ने पहले उठा लिया (177 का pub/ot_<id> "new" नहीं) → यहाँ न बजे, नकल "x177"
+            String nt177 = sv(f, "note");
+            if (nt177.startsWith("🛒177")) {
+                if ("call".equals(rk)) continue;
+                String dn = d.optString("name", "");
+                if (!mhStillNew(p, dn.substring(dn.lastIndexOf('/') + 1), mhIdOf(nt177))) continue;
+            }
             if ("call".equals(rk)) { String cl = sv(f, "call"); boolean tcall = "call".equals(sv(f, "kind")) && ("water".equals(cl) || "waiter".equals(cl) || "bill".equals(cl));
                 /* 🔔 योजना-18 (विक्रम जी: "ऑनलाइन ऑर्डर प्रॉपर आए, मैनेजर ध्यान दे"): मैनेजर "late" सेकंड में न उठाए तो वेटर के फ़ोन पर भी असली ऑर्डर की घंटी */
                 if (!tcall) { int late = p.getInt("late", 0); long ts0 = 0;
@@ -402,6 +463,7 @@ public class OrderRingService extends Service {
                 .put("track", Fs.bool(TrackService.lastUp > 0 && now - TrackService.lastUp < 30 * 60000L)).put("model", Fs.str(Build.MANUFACTURER + " " + Build.MODEL));
         for (String k : new String[]{"notif", "loc", "mic", "cam", "gps", "batt", "fsi"}) f.put(k, Fs.bool(o.optBoolean(k, false)));
         f.put("bl", Fs.intv(o.optInt("bl", -1)));
+        f.put("rk", Fs.str(prefs(this).getString("rk", "all"))); // 🔕 12-12: घंटी किसके लिए (all/call/none) — डायरेक्टर को "घंटी बंद" दिखे
         /* ⏫ योजना-16: विक्रम जी को — कौन-सा APK, कितने खुले, कितने न देखे, सीढ़ी कहाँ तक, सबसे पुराना न देखा कब से; मोबाइल (📞 के लिए) */
         SharedPreferences kp = getSharedPreferences("mr_tk", Context.MODE_PRIVATE);
         f.put("ver", Fs.str(ver(this))).put("kn", Fs.intv(kp.getInt("kn", 0))).put("kun", Fs.intv(kp.getInt("kun", 0))).put("kul", Fs.intv(kp.getInt("kul", 0)))
@@ -410,6 +472,50 @@ public class OrderRingService extends Service {
         try { String tem = Fs.email(this); if (tem.length() == 0) tem = prefs(this).getString("em", ""); if (tem.length() > 0) f.put("em", Fs.str(tem.trim().toLowerCase())).put("wts", Fs.intv(now)); } catch (Exception ignore) { }
         JSONArray w = new JSONArray().put(new JSONObject().put("update", new JSONObject().put("name", Fs.docPath(this, "dev/" + Fs.uid(this))).put("fields", f)));
         Fs.commit(this, w);
+        try { if ("owner".equals(prefs(this).getString("role", ""))) mgrWatch(now); } catch (Exception ignore) { }
+    }
+
+    /* 🩺 12-12 दोपहर (विक्रम जी: "ऐप उड़ा देते हैं, लोकेशन चालू नहीं करते — मुझे पता चले"): डायरेक्टर के फ़ोन पर (ऐप बंद हो तब भी, हर 10 मि)
+       मैनेजर के फ़ोन का हाल dev/* से — 40+ मि से संपर्क नहीं / लोकेशन बंद / घंटी बंद → चुप सूचना (हर बात घंटे में एक बार)। सिर्फ़ 8:00–22:30।
+       खुले में: यह वही हाल है जो साथी के फ़ोन की APK सबके सामने भेजती है (📱 टीम के फोन)। कुछ छिपा नहीं, कोई नई इजाज़त नहीं। */
+    private final java.util.Map<String, Long> mgrSaid = new java.util.HashMap<>();
+    private void mgrWatch(long now) throws Exception {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        int m = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+        if (m < 480 || m >= 1350) return;
+        JSONArray arr = new JSONArray(Fs.runQuery(this, "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"dev\"}],\"limit\":100}}"));
+        java.util.Map<String, JSONObject> best = new java.util.HashMap<>();
+        java.util.Map<String, Long> bestTs = new java.util.HashMap<>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject d = arr.getJSONObject(i).optJSONObject("document");
+            if (d == null) continue;
+            JSONObject f = d.optJSONObject("fields");
+            if (f == null || !"manager".equals(sv(f, "role"))) continue;
+            String nm = sv(f, "name");
+            long ts = 0;
+            try { ts = (long) Double.parseDouble(sv(f, "ts")); } catch (Exception ignore) { }
+            if (nm.length() == 0 || now - ts > 3 * 86400000L) continue; // 3 दिन से पुराना = पुराना फ़ोन/खाता, छोड़ो
+            Long b = bestTs.get(nm);
+            if (b == null || ts > b) { bestTs.put(nm, ts); best.put(nm, f); }
+        }
+        for (String nm : best.keySet()) {
+            JSONObject f = best.get(nm);
+            long ts = bestTs.get(nm);
+            String what = "";
+            if (now - ts > 40 * 60000L) what = "📵 " + ((now - ts) / 60000L) + " मिनट से फ़ोन से संपर्क नहीं — ऐप हटाया / फ़ोन बंद / नेट बंद?";
+            else if ("false".equals(fbool(f, "loc")) || "false".equals(fbool(f, "gps")) || "false".equals(fbool(f, "track"))) what = "📍 लोकेशन बंद है — टीम कहाँ है में नहीं दिखेंगे";
+            else if ("none".equals(sv(f, "rk")) || "false".equals(fbool(f, "notif"))) what = "🔕 ऑर्डर की घंटी/सूचना बंद है — ऑर्डर छूट सकते हैं";
+            if (what.length() == 0) continue;
+            String k = nm + "|" + what.substring(0, 2);
+            Long at = mgrSaid.get(k);
+            if (at != null && now - at < 3600000L) continue;
+            mgrSaid.put(k, now);
+            ownNote("🩺 " + nm + " का फ़ोन", what + " · ऐप खोलें → ☰ → 📱 टीम के फोन", 21 + Math.abs(nm.hashCode() % 5));
+        }
+    }
+    private static String fbool(JSONObject f, String k) {
+        JSONObject o = f.optJSONObject(k);
+        return o == null || !o.has("booleanValue") ? "" : String.valueOf(o.optBoolean("booleanValue"));
     }
 
     /* ───────── 🎙️ वॉकी-टॉकी: नए talk/* (अपने नहीं) — बिना छुए बजे, स्क्रीन बंद हो तब भी ───────── */

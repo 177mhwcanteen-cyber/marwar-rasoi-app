@@ -147,7 +147,7 @@ function popCount() { const P = Object.assign({}, LS.get("mr_pop", {})); (typeof
 async function reportSheet() {
   const b = sheet(`<h3>📊 रिपोर्ट — 7 दिन</h3><div id="rp" class="empty">⏳…</div>`), from = today0() - 6 * 864e5; let O = [];
   try { O = FS_ON ? await fsQuery({ from: [{ collectionId: "orders" }], where: { fieldFilter: { field: { fieldPath: "ts" }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: String(from) } } }, orderBy: [{ field: { fieldPath: "ts" } }], limit: 3000 }) : DB.all().filter(o => o.ts >= from) } catch (e) { return $("#rp", b).textContent = "नहीं खुली — नेट देखें" }
-  const T = O.filter(o => o.kind !== "call"), ok = T.filter(o => o.status !== "rej"), tot = ok.reduce((t, o) => t + (+o.total || 0), 0);
+  const T = O.filter(o => o.kind !== "call" && !(typeof is177 === "function" && is177(o))), ok = T.filter(o => o.status !== "rej"), tot = ok.reduce((t, o) => t + (+o.total || 0), 0);
   const days = Array.from({ length: 7 }, (_, i) => { const a = from + i * 864e5, L = ok.filter(o => o.ts >= a && o.ts < a + 864e5); return { d: new Date(a), n: L.length, v: L.reduce((t, o) => t + (+o.total || 0), 0) } }), mx = Math.max(1, ...days.map(d => d.v));
   const dish = {}, pop = {}; ok.forEach(o => (o.items || []).forEach(i => { const k = i.n || i.id; dish[k] = dish[k] || { q: 0, v: 0 }; dish[k].q += +i.q || 1; dish[k].v += (+i.q || 1) * (+i.s || 0); pop[i.id] = (pop[i.id] || 0) + (+i.q || 1) }));
   const todayPop = {}; ok.filter(o => o.ts >= today0()).forEach(o => (o.items || []).forEach(i => todayPop[i.id] = (todayPop[i.id] || 0) + (+i.q || 1))); Object.keys(todayPop).forEach(k => pop[k] -= todayPop[k]); LS.set("mr_pop", pop);
@@ -163,3 +163,43 @@ async function reportSheet() {
   <div class="h">🚨 ध्यान देने लायक</div><div class="kot"><div>⏱ ग्राहक का ऑर्डर स्वीकार होने में औसत<span>${avg ? avg + " से." : "—"}</span></div><div>❌ मना किए ऑर्डर<span>${T.length - ok.length}</span></div><div>🧾 पूरे हुए पर TMBill नंबर नहीं<span>${T.filter(o => o.status === "done" && !o.tm).length}</span></div><div>💧 टेबल की पुकार (पानी/वेटर/बिल)<span>${O.filter(o => o.kind === "call" && ["water", "waiter", "bill"].includes(o.call)).length}</span></div>${peak ? `<div>🔥 सबसे व्यस्त समय<span>${peak[0] % 12 || 12}–${(+peak[0] + 1) % 12 || 12} ${peak[0] < 12 ? "AM" : "PM"} · ${peak[1]} ऑर्डर</span></div>` : ""}</div>
   <p class="hint">यह ऐप में आए ऑर्डर का हिसाब है — पक्की बिक्री TMBill में देखें। "बिना TMBill नंबर" वाले ऑर्डर ज़रूर पूछें।</p></div>`;
 }
+
+/* 🩺 12-12 दोपहर (विक्रम जी: "स्वरूप जी ऐप कभी-कभी उड़ा देते हैं, लोकेशन चालू नहीं करते — मुझे पता चले, उनकी वस्तु-स्थिति, कितना सामान गया, किसने क्या लिया"):
+   (1) डायरेक्टर के खुले ऐप में ऊपर पीली पट्टी — मैनेजर के फ़ोन से 30+ मि संपर्क नहीं / लोकेशन बंद / घंटी-सूचना बंद / पुरानी APK (सिर्फ़ 8:00–22:30)।
+       ऐप बंद हो तब APK (OrderRingService.mgrWatch) चुप सूचना देती है। सब कुछ खुले में — साथी के फ़ोन की APK जो हाल सबके सामने भेजती है (📱 टीम के फोन), वही।
+       ऐप हटाना कोई रोक नहीं सकता; हटते ही 10–40 मि में "संपर्क नहीं" दिखेगा।
+   (2) 🏨 रसोई का हाल (आज): ऑर्डर कहाँ तक, 177 के ऑर्डर, रसोई को दिया सामान, साथियों ने गल्ले से क्या लिया, मैनेजर का फ़ोन — एक जगह। */
+async function mgrState() { let L = [], U = []; try { [L, U] = await Promise.all([COL("dev").list(), devStaff()]) } catch (e) { return null }
+  const top = await apkTop().catch(() => ""), out = [];
+  U.filter(u => u.role === "manager").forEach(u => { const d = L.find(x => x.id === u.id), nm = u.name || "मैनेजर", p = [];
+    if (!d) p.push("📵 फ़ोन पर ऐप कभी नहीं खुला");
+    else { const m = Math.round((now() - (+d.ts || 0)) / 60000); if (m > 30) p.push(`📵 ${m >= 120 ? Math.round(m / 60) + " घंटे" : m + " मि"} से फ़ोन से संपर्क नहीं`);
+      if (d.loc === false || d.gps === false || d.track === false) p.push("📍 लोकेशन बंद"); if (d.notif === false || d.rk === "none") p.push("🔕 घंटी बंद");
+      if (top && d.ver && verCmp(d.ver, top) < 0) p.push("⬆️ पुरानी APK " + d.ver) }
+    out.push({ nm, p, ts: d ? +d.ts || 0 : 0 }) });
+  return out }
+async function mgrBar() { if (!ME || ME.role !== "owner" || DB.mode !== "fs") return obSet("");
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); if (m < 480 || m >= 1350) return obSet("");
+  const S = await mgrState(); if (!S) return; const bad = S.filter(x => x.p.length);
+  obSet(bad.length ? "🩺 " + bad.map(x => x.nm + ": " + x.p.join(" · ")).join(" | ") + " — देखें ›" : "") }
+function obSet(t) { let el = document.getElementById("obar"); if (!t) { if (el) el.remove(); return }
+  if (!el) { el = document.createElement("button"); el.id = "obar"; el.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 124px);z-index:16;border:0;border-radius:12px;padding:10px 12px;background:#b45309;color:#fff;font:inherit;font-weight:700;font-size:14px;box-shadow:0 6px 18px #b4530955;text-align:left"; document.body.appendChild(el) }
+  el.textContent = t; el.onclick = () => devSheet() }
+setInterval(() => { if (!document.hidden) mgrBar().catch(() => 0) }, 5 * 60000); setTimeout(() => mgrBar().catch(() => 0), 8000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => mgrBar().catch(() => 0), 1500) });
+
+async function rasoiHaal() { const b = sheet(`<h3>🏨 रसोई का हाल — आज</h3><div id="rhl" class="empty">⏳…</div>`), t0 = today0();
+  const [stk, gl, ms] = await Promise.all([COL("stock").list().catch(() => []), COL("galla").list().catch(() => []), mgrState().catch(() => null)]);
+  const T = todays().filter(o => o.kind !== "call"), c = s => T.filter(o => s.includes(o.status)).length, ok = T.filter(o => o.status !== "rej");
+  const X = (typeof x177T === "function" ? x177T() : []), xa = X.filter(o => o.status !== "new"), who = {}; xa.forEach(o => who[o.aby || "?"] = (who[o.aby || "?"] || 0) + 1);
+  const so = stk.filter(x => x.t === "out" && x.ts >= t0), q = {}; so.forEach(x => (x.items || []).forEach(i => { const k = (i.n || i.id) + "|" + (i.u || ""); q[k] = (q[k] || 0) + (+i.q || 0) }));
+  const gby = {}; so.forEach(x => gby[x.by || "?"] = (gby[x.by || "?"] || 0) + 1);
+  const sath = gl.filter(x => x.t === "out" && x.ts >= t0 && /साथी/.test(x.cat || "")), sTot = sath.reduce((a, x) => a + (+x.amt || 0), 0);
+  $("#rhl", b).outerHTML = `<div id="rhl">
+  <div class="h">🧾 ऑर्डर (रसोई)</div><div class="sum"><div><b>${c(["new"])}</b><small>🔔 नए</small></div><div><b>${c(["acc", "cook"])}</b><small>👨‍🍳 रसोई में</small></div><div><b>${c(["out"])}</b><small>🛵 निकले</small></div><div><b>${c(["done"])}</b><small>✔ पूरे · ${rs(ok.reduce((a, o) => a + (+o.total || 0), 0))}</small></div></div>${c(["rej"]) ? `<p class="hint">❌ मना: ${c(["rej"])}</p>` : ""}
+  <div class="h">🛒 177 कैंटीन के ऑर्डर</div><p class="hint">${X.length ? `आए ${X.length} · स्वीकार ${xa.length}${X.length - xa.length ? ` · <b style="color:#b91c1c">बाकी ${X.length - xa.length}</b>` : ""}${Object.keys(who).length ? " · " + Object.entries(who).map(([k, v]) => E(k) + " " + v).join(", ") : ""}` : "आज अभी कोई नहीं"}</p>
+  <div class="h">📦 आज रसोई को दिया सामान <small>${so.length} बार${Object.keys(gby).length ? " · " + Object.entries(gby).map(([k, v]) => E(k) + " " + v).join(", ") : ""}</small></div><div class="kot">${Object.entries(q).sort((a, c) => c[1] - a[1]).slice(0, 12).map(([k, v]) => `<div>${E(k.split("|")[0])}<span>${qf(v)} ${E(k.split("|")[1])}</span></div>`).join("") || "<div>आज अभी कुछ नहीं दिया</div>"}</div>
+  <div class="h">💵 साथियों ने गल्ले से लिया <small>${rs(sTot)}</small></div><div class="kot">${sath.map(x => `<div>${E(x.who || "?")}<span>${rs(+x.amt || 0)}</span></div>`).join("") || "<div>आज कुछ नहीं</div>"}</div>
+  <div class="h">📱 मैनेजर का फ़ोन</div><div class="kot">${(ms || []).map(x => `<div>${E(x.nm)}<span style="${x.p.length ? "color:#b91c1c" : "color:#15803d"}">${x.p.length ? E(x.p.join(" · ")) : "✅ ठीक · " + (x.ts ? hm(x.ts) : "")}</span></div>`).join("") || "<div>—</div>"}</div>
+  <div class="seg" style="margin-top:8px"><button data-a="map">🗺️ टीम कहाँ है</button><button data-a="devs">📱 टीम के फोन</button><button data-a="store">📦 स्टोर</button></div></div>`;
+  b.onclick = e => { if (onAct(e)) closeSheet() } }
