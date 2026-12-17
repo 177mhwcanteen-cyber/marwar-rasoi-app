@@ -1,6 +1,6 @@
 """मारवाड़ रसोई — असली मोड (Firestore REST) की जाँच, नकली Firebase के साथ: डायरेक्टर का खाता → मैनेजर का खाता (मंज़ूरी बाकी) → डायरेक्टर मैनेजर बनाए →
 घर से ऑर्डर → मैनेजर को दिखे + घंटी → स्वीकार → ग्राहक को "Accepted"।  चलाएँ: node scripts/build.mjs && python3 tests/fs.py www <shots-dir>"""
-import asyncio, sys, json, re, threading, http.server, functools, os, urllib.parse
+import asyncio, base64, sys, json, re, threading, http.server, functools, os, urllib.parse
 from playwright.async_api import async_playwright
 WWW, SH = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else "/tmp")
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8823), functools.partial(http.server.SimpleHTTPRequestHandler, directory=WWW))
@@ -154,6 +154,16 @@ async def main():
         got = {sv(f, "kid") for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "ans") == "seen" and sv(f, "em") == KB and int(sv(f, "at") or 0) >= t30}
         print("SEEN30", len(ids), len(got))
         ok(len(ids) >= 2 and set(ids) <= got and await kb.evaluate("LS.get('mr_out',[]).length") == 0, "योजना-30: एक साथ के सारे 'देखा' पहुँचे (%d में %d)" % (len(ids), len(got & set(ids))))
+        # ⏳ 17-12 (विक्रम जी): "ऐप 2 मिनट खुला रखें" पट्टी → हरी "अब बंद कर सकते हैं"; दूसरे टैब पर खुला ऐप भी "मेरा दिन" दिखाकर "देखा" भेजे; पुरानी याद-सूचना (ping) छिपे
+        await kb.evaluate("TAB='din';KEEP.t0=Date.now();saathiDraw()"); await kb.wait_for_selector("#keep")
+        kt = await kb.inner_text("#keep"); ok("2 मिनट खुला रखें" in kt and "⏳" in kt, "⏳ 2 मिनट वाली पट्टी: " + kt)
+        await kb.evaluate("KEEP.t0=Date.now()-130000;LS.set('mr_out',[])"); await kb.wait_for_timeout(1400); kt = await kb.inner_text("#keep"); ok("अब ऐप बंद कर सकते हैं" in kt, "⏳ 2 मिनट बाद हरी पट्टी: " + kt)
+        await kb.evaluate("LS.set('mr_seen2',{}); TAB='more'; saathiDraw(); saathiHome()"); await kb.wait_for_timeout(1800)
+        ok(await kb.evaluate("TAB") == "din" and await kb.evaluate("dinUnseen()") == 0, "⏳ दूसरे टैब पर खुला: मेरा दिन सामने, सब 'देखा' गए")
+        await kb.evaluate("const a=Date.now();DIN.M.push({id:'pg1',fr:'d',t:'याद-पहली 2 मिनट',ping:true,at:a-7200e3},{id:'pg2',fr:'d',t:'याद-दूसरी 2 मिनट',ping:true,at:a});TAB='din';saathiDraw()")
+        pt = await kb.inner_text("#pg"); ok("याद-दूसरी" in pt and "याद-पहली" not in pt, "⏳ सिर्फ़ आख़िरी याद-सूचना दिखे")
+        await kb.set_viewport_size({"width": 360, "height": 780}); await kb.evaluate("KEEP.t0=Date.now()-35000;TAB='din';saathiDraw();scrollTo(0,0)"); await kb.wait_for_timeout(1200)
+        print("SHOT rasoi-keep-360", base64.b64encode(await kb.screenshot(type="jpeg", quality=60)).decode()); await kb.set_viewport_size({"width": 390, "height": 844})
         # 11-12: voice वाली पर पुरानी APK (दिनेश जी 1.62) — साथी के ऐप में लाल पट्टी "नई डालें"; सबसे नई हो तो नहीं
         cap = "window.Capacitor={isNativePlatform:()=>true,Plugins:{App:{getInfo:async()=>({version:'%s'})},BtPrinter:{voice:async()=>({}),permAll:async()=>({notif:true,batt:true,fsi:true})}}};LS.set('mr_apktop',{v:'1.71',ts:Date.now()})"
         await kb.evaluate(cap % "1.62"); await kb.evaluate("healthBar()"); t = await kb.evaluate("(document.getElementById('hbar')||{}).textContent||''"); ok("1.62" in t and "1.71" in t, "पुरानी APK की पट्टी: " + t)
@@ -238,7 +248,7 @@ async def main():
         await mk2.wait_for_timeout(600); dd = DOCS.get("dev/" + USERS[MK2]["uid"], {}); ok(sv(dd, "em") in (MK2, "8949761842@marwar-rasoi.app") and sv(dd, "wph") == "8949761842", "🔗 फ़ोन ने अपनी असली लॉगिन-ईमेल dev में लिखी (VBE उसी पर भेजे) ")
         # 📦 17-12 (VBE योजना-30): पुरानी APK वाले साथी के कार्ड के नीचे 💬 नई APK + लॉगिन (WhatsApp, Send विक्रम जी दबाएँ) और 🔁 नया पिन
         u2 = USERS[MK2]["uid"]; await ow.evaluate("devSheet()"); await ow.wait_for_selector(f'[data-dvwa="{u2}"]', timeout=8000)
-        hv = urllib.parse.unquote(await ow.get_attribute(f'[data-dvwa="{u2}"]', "href")); await ow.set_viewport_size({"width": 360, "height": 780}); await ow.screenshot(path=SH + "/rasoi-dev-apk-360.png"); await ow.evaluate(f"""document.querySelector('[data-dvwa="{u2}"]').scrollIntoView({{block:"center"}})"""); import base64; print("SHOT rasoi-dev-apk-360", base64.b64encode(await ow.screenshot(type="jpeg", quality=55)).decode())
+        hv = urllib.parse.unquote(await ow.get_attribute(f'[data-dvwa="{u2}"]', "href")); await ow.set_viewport_size({"width": 360, "height": 780}); await ow.screenshot(path=SH + "/rasoi-dev-apk-360.png"); await ow.evaluate(f"""document.querySelector('[data-dvwa="{u2}"]').scrollIntoView({{block:"center"}})"""); print("SHOT rasoi-dev-apk-360", base64.b64encode(await ow.screenshot(type="jpeg", quality=55)).decode())
         ok(hv.startswith("https://wa.me/918949761842?") and "releases/latest/download/marwar-rasoi.apk" in hv and "मोबाइल नंबर: 8949761842" in hv and "पिन: वही" in hv and P2 not in hv and "— विक्रम" in hv, "📦 पुरानी APK: WhatsApp संदेश (लिंक + नंबर, पिन नहीं): " + hv[:90])
         ok(await ow.locator(f'[data-dvwa="{USERS[MK]["uid"]}"]').count() == 0, "📦 बंद (पुराने) खाते पर बटन नहीं")
         await ow.click(f'[data-dvpin="{u2}"]'); await ow.wait_for_selector("#pinv"); P3 = (await ow.inner_text("#pinv")).strip(); MK3 = "8949761842.3@marwar-rasoi.app"

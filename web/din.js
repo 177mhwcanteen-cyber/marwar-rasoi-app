@@ -44,6 +44,17 @@ function dinSeen() { if (DB.mode !== "fs") return; const S = LS.get("mr_seen2", 
   /* योजना-29 (VBE, 11-12): "देखा" खाते के हिसाब से — नया पिन/नया खाता (जैसे 8107093001.2@) बने तो पुराने खाते की रसीद गिनी नहीं जाती थी */
   const me = kmEm(); kmOpen().forEach(k => { const sk = me + "|" + k.id; if (S[sk]) return; S[sk] = now(); ch = true; const at = now(); qSend("tkr", k.id.slice(0, 60) + "_s" + at.toString(36), { kid: k.id, em: kmEm(), ans: "seen", at, by: ME.name }) });
   if (ch) LS.set("mr_seen2", S) }
+/* ⏳ 17-12 (विक्रम जी): "ऐप 2 मिनट खुला रखें" — जो साथी ऐप खोलकर नहीं देखते, उनके "देखा"/जवाब/हाल विक्रम जी तक नहीं जाते।
+   विक्रम जी का VBE हर 2 घंटे (8–8:59 शाम, सिर्फ़ जिनके काम "बिना देखे") एक याद भेजता है (tmsg ping) → APK की सूचना + धुन → साथी ऐप खोले।
+   खुलते ही: "मेरा दिन" सामने (बिना देखे हों तो), हर खुले काम का "देखा", और 2 मिनट हर 5 से. कतार भेजना; फिर हरी पट्टी "अब बंद कर सकते हैं"। */
+const KEEP = { t0: Date.now() };
+const dinUnseen = () => { const S = LS.get("mr_seen2", {}), me = kmEm(); return kmOpen().filter(k => !S[me + "|" + k.id]).length };
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - KEEP.t0 > 240000) KEEP.t0 = Date.now() });
+function keepBar() { if (!ME || ME.role !== "saathi" || DB.mode !== "fs") return `<div id="keep"></div>`; const el = Date.now() - KEEP.t0, q = LS.get("mr_out", []).length, left = Math.max(0, 120000 - el);
+  if (left > 0 || (q && el < 600000)) return `<div id="keep" class="tkrej" style="background:#fef3c7;color:#92400e">📲 ऐप 2 मिनट खुला रखें — आपके काम और "देखा" विक्रम जी तक जा रहे हैं${left ? ` · ⏳ ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}` : ` · ${q} बाकी`}</div>`;
+  if (el < 240000) return `<div id="keep" class="tkrej" style="background:#dcfce7;color:#166534">✅ सब विक्रम जी तक पहुँच गया — अब ऐप बंद कर सकते हैं</div>`;
+  return `<div id="keep"></div>` }
+setInterval(() => { if (document.hidden) return; const h = $("#keep"); if (h) h.outerHTML = keepBar(); const el = Date.now() - KEEP.t0; if (el < 125000 && el % 5000 < 1000 && LS.get("mr_out", []).length) flushOut() }, 1000);
 /* ── समय-सीमा और उम्र ── */
 function dueText(k) { if (!k.due) return ""; const d = Math.round((new Date(k.due + "T00:00") - new Date(today0())) / 864e5), tm = k.time ? (+k.time.split(":")[0] % 12 || 12) + (k.time.split(":")[1] !== "00" ? ":" + k.time.split(":")[1] : "") + " बजे" : "";
   return d === 0 ? "⏰ आज " + (tm ? tm + " तक" : "") : d === 1 ? "कल " + tm : d > 1 ? d + " दिन बाकी" : "🔴 " + (-d) + " दिन ऊपर" }
@@ -70,7 +81,7 @@ async function vzAns(vid, i, ans) {
   go("") }
 /* ── 💬 संदेश ── */
 function vMsg() {
-  const M = DIN.M.slice(-12);
+  const lp = DIN.M.filter(m => m.ping).slice(-1)[0], M = DIN.M.filter(m => !m.ping || m === lp).slice(-12); /* ⏳ 17-12: "2 मिनट खुला रखें" वाली याद — सिर्फ़ आख़िरी दिखे */
   return `<div class="h">💬 विक्रम जी से बात</div><div class="msgs">${M.map(m => `<div class="tmg ${m.fr === "s" ? "me" : ""} ${m.fr === "d" && isFresh("m" + m.id) ? "fl" : ""}">${m.kt ? `<small>📋 ${E(m.kt)}</small>` : ""}${E(m.t)}<em>${hm(m.at)}</em></div>`).join("") || `<div class="empty" style="padding:8px">कोई बात हो तो यहाँ लिखिए — सीधे विक्रम जी तक</div>`}</div>
    <div class="msgin"><input class="in" id="msgt" maxlength="500" placeholder="लिखिए… (क्या हुआ, क्या चाहिए)"><button class="btn" data-tk="msend">भेजें</button></div>
    <button class="lnk" data-tk="kreq">🆕 कोई नया काम दिखा? विक्रम जी को बताएँ — वे आपके नाम कर देंगे</button>` }
@@ -89,7 +100,7 @@ function vDin() {
   const op = kmOpen(), V = DIN.V.find(x => x.day === kmToday()), P = DIN.P || {}, today = KM.L.filter(k => (k.st === "claim" || k.st === "done") && (k.doneAt || k.mt || 0) >= today0());
   const goal = P.goal || 100, st = P.today || 0, pct = Math.min(100, Math.round(st * 100 / goal));
   return `<div class="dhi"><div class="ring" style="--p:${pct}"><b>${st}</b><small>⭐</small></div><div><b>🙏 नमस्ते ${E(myFirst())}</b><span>आज ${V ? (V.v || []).length + " यूनिट · " : ""}${op.length} काम — समय पर सेवा, हमारी पहचान${P.streak ? ` · 🔥 ${P.streak} दिन` : ""}</span></div></div>
-   ${DIN.off ? `<div class="tkrej" style="background:#e2e8f0;color:#334155">📶 नेट नहीं — पिछली बार का दिखा रहे हैं</div>` : ""}${outBar()}
+   ${keepBar()}${DIN.off ? `<div class="tkrej" style="background:#e2e8f0;color:#334155">📶 नेट नहीं — पिछली बार का दिखा रहे हैं</div>` : ""}${outBar()}
    ${vSiren()}${vClap()}${vVisit()}${vKaam()}${vMsg()}
    ${today.length ? `<details class="tkg"><summary><b>✅ आज किया</b><span>${today.length}</span></summary>${today.map(k => `<div class="row"><span>${E(k.t)}</span><b>⭐ ${k.stars || k.earn || ""}</b></div>`).join("")}</details>` : ""}` }
 /* 🚨 योजना-9 (17-11): विक्रम जी का सायरन वाला संदेश — सबसे ऊपर लाल; "✅ देख लिया" = tkh रसीद (न दबाएँ तो 3 मिनट बाद विक्रम जी के फ़ोन पर अलार्म) */

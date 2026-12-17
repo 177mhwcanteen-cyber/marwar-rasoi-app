@@ -60,7 +60,7 @@ function pinChange() {
 function saathiHome() {
   const tb = $("#tabs"); if (!tb.dataset.sa) { tb.dataset.sa = 1; tb.innerHTML = [["din", "🏠", "मेरा दिन"], ["take", "➕", "ऑर्डर लें"], ["haal", "⭐", "मेरा हाल"], ["more", "☰", "और"]].map(([t, i, l]) => `<button data-t="${t}"><span>${i}</span>${l}</button>`).join("") }
   tb.style.display = ""; if (!["din", "take", "haal", "more"].includes(TAB)) TAB = "din";
-  DIN.host = null; const pull = () => kBellSkip().then(skip => skip ? 0 : Promise.all([kaamLoad(true), dinLoad()])).then(() => { if (TAB === "din") { if (!$("#sheet.open") && !$("#sheet2") && !(document.activeElement && document.activeElement.id === "msgt")) saathiDraw(); dinSeen() } }).catch(() => 0); /* 17-12: "देखा" शीट खुली हो (जैसे फ़ोन की तैयारी) तब भी जाए — सिर्फ़ दोबारा बनाना रुके */
+  DIN.host = null; const pull = () => kBellSkip().then(skip => skip ? 0 : Promise.all([kaamLoad(true), dinLoad()])).then(() => { const busy = $("#sheet.open") || $("#sheet2") || (document.activeElement && document.activeElement.id === "msgt"); if (TAB !== "din" && !busy && dinUnseen() > 0) TAB = "din"; /* ⏳ 17-12: बिना देखे काम हों तो "मेरा दिन" सामने — पहले दूसरे टैब पर खुला ऐप "देखा" भेजता ही नहीं था */ if (TAB === "din") { if (!busy) saathiDraw(); dinSeen() } }).catch(() => 0); /* 17-12: "देखा" शीट खुली हो (जैसे फ़ोन की तैयारी) तब भी जाए — सिर्फ़ दोबारा बनाना रुके */
   pull(); clearInterval(KM.iv); KM.iv = setInterval(pull, 30000); flushOut();
   const pg = $("#pg"); if (!pg.dataset.km) { pg.dataset.km = 1; pg.addEventListener("click", e => { const x = e.target.closest("[data-tk]"); if (!x || !ME || ME.role !== "saathi") return; e.stopPropagation(); dinClick(x) }, true) }
   saathiDraw() }
