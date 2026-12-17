@@ -238,7 +238,7 @@ async def main():
         await mk2.wait_for_timeout(600); dd = DOCS.get("dev/" + USERS[MK2]["uid"], {}); ok(sv(dd, "em") in (MK2, "8949761842@marwar-rasoi.app") and sv(dd, "wph") == "8949761842", "🔗 फ़ोन ने अपनी असली लॉगिन-ईमेल dev में लिखी (VBE उसी पर भेजे) ")
         # 📦 17-12 (VBE योजना-30): पुरानी APK वाले साथी के कार्ड के नीचे 💬 नई APK + लॉगिन (WhatsApp, Send विक्रम जी दबाएँ) और 🔁 नया पिन
         u2 = USERS[MK2]["uid"]; await ow.evaluate("devSheet()"); await ow.wait_for_selector(f'[data-dvwa="{u2}"]', timeout=8000)
-        hv = urllib.parse.unquote(await ow.get_attribute(f'[data-dvwa="{u2}"]', "href")); await ow.set_viewport_size({"width": 360, "height": 780}); await ow.screenshot(path=SH + "/rasoi-dev-apk-360.png")
+        hv = urllib.parse.unquote(await ow.get_attribute(f'[data-dvwa="{u2}"]', "href")); await ow.set_viewport_size({"width": 360, "height": 780}); await ow.screenshot(path=SH + "/rasoi-dev-apk-360.png"); await ow.evaluate(f"""document.querySelector('[data-dvwa="{u2}"]').scrollIntoView({{block:"center"}})"""); import base64; print("SHOT rasoi-dev-apk-360", base64.b64encode(await ow.screenshot(type="jpeg", quality=55)).decode())
         ok(hv.startswith("https://wa.me/918949761842?") and "releases/latest/download/marwar-rasoi.apk" in hv and "मोबाइल नंबर: 8949761842" in hv and "पिन: वही" in hv and P2 not in hv and "— विक्रम" in hv, "📦 पुरानी APK: WhatsApp संदेश (लिंक + नंबर, पिन नहीं): " + hv[:90])
         ok(await ow.locator(f'[data-dvwa="{USERS[MK]["uid"]}"]').count() == 0, "📦 बंद (पुराने) खाते पर बटन नहीं")
         await ow.click(f'[data-dvpin="{u2}"]'); await ow.wait_for_selector("#pinv"); P3 = (await ow.inner_text("#pinv")).strip(); MK3 = "8949761842.3@marwar-rasoi.app"
