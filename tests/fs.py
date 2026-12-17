@@ -236,6 +236,14 @@ async def main():
         mk2 = await page("mukesh2"); await mk2.goto(B); await mk2.wait_for_selector("#fgo"); await mk2.fill("#fp", "8949761842"); await mk2.wait_for_function("document.querySelector('#fhi').textContent.includes('मुकेश')"); await mk2.fill("#fk", P2); await mk2.click("#fgo")
         await mk2.wait_for_selector('#tabs [data-t="din"]'); ok(await mk2.evaluate("AUTH.u.uid") == USERS[MK2]["uid"], "नए पिन से नया खाता खुला"); await mk.screenshot(path=SH + "/rasoi-saathi-take.png")
         await mk2.wait_for_timeout(600); dd = DOCS.get("dev/" + USERS[MK2]["uid"], {}); ok(sv(dd, "em") in (MK2, "8949761842@marwar-rasoi.app") and sv(dd, "wph") == "8949761842", "🔗 फ़ोन ने अपनी असली लॉगिन-ईमेल dev में लिखी (VBE उसी पर भेजे) ")
+        # 📦 17-12 (VBE योजना-30): पुरानी APK वाले साथी के कार्ड के नीचे 💬 नई APK + लॉगिन (WhatsApp, Send विक्रम जी दबाएँ) और 🔁 नया पिन
+        u2 = USERS[MK2]["uid"]; await ow.evaluate("devSheet()"); await ow.wait_for_selector(f'[data-dvwa="{u2}"]', timeout=8000)
+        hv = urllib.parse.unquote(await ow.get_attribute(f'[data-dvwa="{u2}"]', "href")); await ow.set_viewport_size({"width": 360, "height": 780}); await ow.screenshot(path=SH + "/rasoi-dev-apk-360.png")
+        ok(hv.startswith("https://wa.me/918949761842?") and "releases/latest/download/marwar-rasoi.apk" in hv and "मोबाइल नंबर: 8949761842" in hv and "पिन: वही" in hv and P2 not in hv and "— विक्रम" in hv, "📦 पुरानी APK: WhatsApp संदेश (लिंक + नंबर, पिन नहीं): " + hv[:90])
+        ok(await ow.locator(f'[data-dvwa="{USERS[MK]["uid"]}"]').count() == 0, "📦 बंद (पुराने) खाते पर बटन नहीं")
+        await ow.click(f'[data-dvpin="{u2}"]'); await ow.wait_for_selector("#pinv"); P3 = (await ow.inner_text("#pinv")).strip(); MK3 = "8949761842.3@marwar-rasoi.app"
+        ok(USERS.get(MK3, {}).get("pw") == P3 and sv(DOCS["staff/" + u2], "role") == "off" and P3 in urllib.parse.unquote(await ow.get_attribute("#pinwa", "href")), "📦 🔁 नया पिन: नया खाता, पुराना बंद, पिन WhatsApp पर")
+        await ow.set_viewport_size({"width": 390, "height": 780}); await ow.click("#sheet .sx")
         await mk.reload(); await mk.wait_for_selector("#fgo"); t = await mk.inner_text("body"); ok("नया पिन बन चुका" in t and "undefined" not in t, "पुराने पिन वाला फ़ोन: साफ़ बताया, नए पिन पर लाया (कैलाश भाई वाली गड़बड़)")
         # 🎩 डायरेक्टर ईमेल से: पहले पुष्टि का लिंक, पुष्टि के बाद डायरेक्टर
         dr = await page("dir"); await dr.goto(B); await dr.wait_for_selector("#fdir"); await dr.click("#fdir"); ok(await dr.input_value("#de") == DIR, "डायरेक्टर की ईमेल पहले से भरी")
