@@ -146,8 +146,14 @@ async def main():
         # योजना-29: कतार में पुराने खाते की ईमेल वाला जवाब अभी वाले खाते से जाए (403 पर गिरे नहीं); पुराने ढंग का "देखा" (बिना खाते) दोबारा जाए
         await kb.evaluate("LS.set('mr_out',[{col:'tkr',id:'k2_old1',doc:{kid:'k2',em:'puraana@marwar-rasoi.app',ans:'note',note:'पुराने खाते से',at:Date.now(),by:'x'}}]); flushOut()"); await kb.wait_for_timeout(500)
         ok(sv(DOCS.get("tkr/k2_old1", {}), "em") == KB and await kb.evaluate("LS.get('mr_drop',[]).length") == 0, "योजना-29: कतार का जवाब अभी वाले खाते से")
-        n0 = sum(1 for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "ans") == "seen"); await kb.evaluate("LS.set('mr_seen',{k2:Date.now(),k3:Date.now(),k4:Date.now()}); dinSeen(); flushOut()"); await kb.wait_for_timeout(600)
+        n0 = sum(1 for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "ans") == "seen"); await kb.evaluate("LS.set('mr_seen',{k2:Date.now(),k3:Date.now(),k4:Date.now()}); LS.set('mr_seen2',{}); dinSeen(); flushOut()"); await kb.wait_for_timeout(600)
         ok(sum(1 for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "ans") == "seen") > n0, "योजना-29: खाते के हिसाब से 'देखा' दोबारा गया")
+        # योजना-30 (VBE, 17-12): एक साथ कई "देखा" कतार में — हर खुले काम का पहुँचे (पहले flushOut पुरानी कतार से सिर्फ़ पहला भेजता था)
+        ids = await kb.evaluate("kmOpen().map(k=>k.id)"); t30 = await kb.evaluate("Date.now()")
+        await kb.evaluate("LS.set('mr_seen2',{}); LS.set('mr_out',[]); dinSeen(); flushOut()"); await kb.wait_for_timeout(1200)
+        got = {sv(f, "kid") for k, f in DOCS.items() if k.startswith("tkr/") and sv(f, "ans") == "seen" and sv(f, "em") == KB and int(sv(f, "at") or 0) >= t30}
+        print("SEEN30", len(ids), len(got))
+        ok(len(ids) >= 2 and set(ids) <= got and await kb.evaluate("LS.get('mr_out',[]).length") == 0, "योजना-30: एक साथ के सारे 'देखा' पहुँचे (%d में %d)" % (len(ids), len(got & set(ids))))
         # 11-12: voice वाली पर पुरानी APK (दिनेश जी 1.62) — साथी के ऐप में लाल पट्टी "नई डालें"; सबसे नई हो तो नहीं
         cap = "window.Capacitor={isNativePlatform:()=>true,Plugins:{App:{getInfo:async()=>({version:'%s'})},BtPrinter:{voice:async()=>({}),permAll:async()=>({notif:true,batt:true,fsi:true})}}};LS.set('mr_apktop',{v:'1.71',ts:Date.now()})"
         await kb.evaluate(cap % "1.62"); await kb.evaluate("healthBar()"); t = await kb.evaluate("(document.getElementById('hbar')||{}).textContent||''"); ok("1.62" in t and "1.71" in t, "पुरानी APK की पट्टी: " + t)
