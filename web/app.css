@@ -191,3 +191,14 @@ body{background:var(--bg);font-size:15px;padding-bottom:calc(92px + env(safe-are
 .vbe .tabs button.on{color:#7a1c1c;background:linear-gradient(135deg,rgba(233,185,73,.28),rgba(122,28,28,.12))!important}
 .vbe .btn{background:linear-gradient(135deg,#7a1c1c,#4a0e0e)}.vbe .btn.gh{background:#fff}.vbe .btn.ok{background:linear-gradient(135deg,#15803d,#0f5f2d)}
 .vbe .dhi{background:linear-gradient(135deg,#5a1111,#2a0808 70%)!important}.vbe .dhi .ring:after{background:#3a0b0b!important}
+
+/* 📸 18-12 डिश-फोटो का क्रम (dfoto.js) — बड़े बटन ≥48px */
+.dfsum{font:700 15px "Mukta",sans-serif;margin:2px 0 8px}.dfk{background:var(--card,#fff);border-radius:16px;padding:10px;margin:10px 0;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.dfh{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin-bottom:6px}.dfh b{font-size:17px}.dfh span{color:var(--mut,#667);font-size:12px}.dfh em{font-style:normal;font-size:12px;background:#fef3c7;border-radius:8px;padding:1px 7px;margin-left:auto}.dfh em.dfok{background:#dcfce7}.dfh em.dfn{background:#fee2e2;margin-left:0}
+.dfbig{display:block;width:100%;border:0;padding:0;background:#eee;border-radius:12px;overflow:hidden;position:relative;aspect-ratio:4/3}.dfbig img{width:100%;height:100%;object-fit:cover;display:block}
+.dfl{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.62);color:#fff;font:700 13px "Mukta",sans-serif;border-radius:10px;padding:3px 9px}
+.dfs{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px}.dfs button{flex:none;width:72px;border:2px solid transparent;border-radius:10px;padding:0;background:none;position:relative}.dfs button.on{border-color:#0c831f}.dfs button.hid img{opacity:.35;filter:grayscale(1)}
+.dfs img{width:68px;height:68px;object-fit:cover;border-radius:8px;display:block}.dfs i{position:absolute;top:2px;left:2px;background:rgba(0,0,0,.6);color:#fff;font:700 11px sans-serif;border-radius:6px;padding:0 5px;font-style:normal}.dfs s{display:block;text-decoration:none;font-size:10px;color:var(--mut,#667);white-space:nowrap;overflow:hidden}
+.dfa{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.dfa button{min-height:48px;border:1.5px solid #d6dbd5;border-radius:12px;background:var(--card,#fff);font:700 14px "Mukta",sans-serif;color:inherit}.dfa button:first-child{background:#0c831f;color:#fff;border-color:#0c831f}.dfa button:disabled{opacity:.4}
+.dfnote{margin-top:6px;background:#fff7ed;border-radius:10px;padding:6px 9px;font-size:13px}
+.dfz{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px}.dfz img{max-width:100%;max-height:82vh;object-fit:contain}.dfz p{color:#ddd;font-size:12px;margin:0;text-align:center}.dfz button{min-height:48px;padding:0 22px;border:0;border-radius:12px;font:700 15px "Mukta",sans-serif}

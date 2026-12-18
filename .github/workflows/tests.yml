@@ -22,7 +22,7 @@ jobs:
       - name: सारे टेस्ट
         run: |
           mkdir -p shots; F=0
-          for t in flow fs store vm geo owner; do
+          for t in flow fs store vm geo owner dfoto; do
             echo "::group::$t"; if python3 tests/$t.py www shots; then echo "TEST $t PASS"; else echo "TEST $t FAIL"; F=1; fi; echo "::endgroup::"
           done
           exit $F
